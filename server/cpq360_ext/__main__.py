@@ -7,6 +7,11 @@
   import-pack  --data DIR --layer baseline|customer|project PACK.json|PACK.yaml
   load-export  --data DIR EXPORT.json
   selectors    --data DIR SELECTORS.json
+  import-catalogue CPQ_GUIDELINES.md [--mapping MAP.json] [--out PACK.json] [--data DIR [--publish]]
+               Convert the CPQ 360 guideline catalogue into the baseline rule pack. With --data the pack is
+               saved as a baseline draft (approve it in /admin); --publish publishes it directly (bootstrap).
+  export-offline --data DIR --out FILE.json
+               One file for offline mode: assessment export + active rule packs + selector pack.
 """
 from __future__ import annotations
 
@@ -15,6 +20,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import catalogue as catmod
 from . import export as exportmod
 from . import rules as engine
 from .app import serve
@@ -61,6 +67,15 @@ def main(argv=None) -> int:
     se = sub.add_parser("selectors")
     se.add_argument("--data", required=True)
     se.add_argument("pack")
+    ic = sub.add_parser("import-catalogue")
+    ic.add_argument("catalogue")
+    ic.add_argument("--mapping")
+    ic.add_argument("--out")
+    ic.add_argument("--data")
+    ic.add_argument("--publish", action="store_true")
+    eo = sub.add_parser("export-offline")
+    eo.add_argument("--data", required=True)
+    eo.add_argument("--out", required=True)
     a = ap.parse_args(argv)
 
     try:
@@ -97,6 +112,35 @@ def main(argv=None) -> int:
             data = exportmod.normalise(_load(a.export))
             Store(a.data).save_export(data, "cli")
             print("loaded %d findings, %d guideline results, %d assets" % (len(data["findings"]), len(data["guidelines"]), len(data["assets"])))
+            return 0
+        if a.cmd == "import-catalogue":
+            pack, rep = catmod.import_file(a.catalogue, a.mapping)
+            print("%s: %d catalogue rules -> %d rules (%d live in the browser, %d assessment, %d scenario, %d manual, %d gate)"
+                  % (pack["name"], rep["catalogue_rules"], rep["total_rules"], rep["live"], rep["assessment"], rep["scenario"], rep["manual"], rep["gate"]))
+            if rep["unknown_live_ids"]:
+                print("warning: mapping lists IDs that are not in the catalogue: " + ", ".join(rep["unknown_live_ids"]))
+            if not rep["valid"]:
+                for e_ in rep["errors"][:30]:
+                    print("ERROR   %s: %s" % (e_["path"], e_["msg"]))
+                return 1
+            if a.out:
+                Path(a.out).write_text(json.dumps(pack, indent=1, ensure_ascii=False), encoding="utf-8")
+                print("written " + a.out)
+            if a.data:
+                st = Store(a.data)
+                if a.publish:
+                    print("published baseline v%d" % st.import_published("baseline", pack, "cli")["version"])
+                else:
+                    st.save_draft("baseline", pack, "cli")
+                    print("saved as baseline draft: dry-run and approve it in /admin")
+            return 0
+        if a.cmd == "export-offline":
+            st = Store(a.data)
+            ex = st.export() or {}
+            sel = st.selectors() or json.loads((STARTER / "starter-selectors.json").read_text(encoding="utf-8"))
+            bundle = dict(ex, rule_packs=st.active_packs(), selector_pack=sel)
+            Path(a.out).write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")
+            print("offline bundle written: %d rule packs, %d findings" % (len(bundle["rule_packs"]), len(ex.get("findings") or [])))
             return 0
         if a.cmd == "selectors":
             Store(a.data).save_selectors(_load(a.pack), "cli")

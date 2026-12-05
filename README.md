@@ -27,14 +27,23 @@ A Chrome / Edge extension (Manifest V3) that brings CPQ 360 assessment evidence 
 | CFG-01…14 configurable guardrails: rules, thresholds, messages, personas, selectors are **data** | `docs/rule-authoring.md` |
 | Offline mode: load a CPQ 360 JSON export, no server | Options page |
 
-**Guardrails are data.** Every rule names one of nine built-in detector types (`pattern`, `ast_query`, `metric`, `metadata`, `dependency`, `dom`, `composite`, `scenario`, `manual`) and fills in parameters. Admins add or change rules in CPQ 360 (draft → validate → dry run → four-eyes approval → publish, optionally to pilot users) and every extension picks them up within 15 minutes. No code change, build or store release. Only a new detector *type* needs code.
+**All 233 CPQ 360 guidelines.** `python -m cpq360_ext import-catalogue <cpq_guidelines.md>` turns the CPQ 360 guideline catalogue into the baseline rule layer:
+
+- 26 rules run live in the browser.
+- 115 rules are decided by the assessment run.
+- 92 rules are decided by recorded scenarios or reviewer records.
+
+See `docs/rule-authoring.md`.
+
+**Guardrails are data.** Every rule names one of ten built-in detector types (`pattern`, `ast_query`, `metric`, `metadata`, `dependency`, `dom`, `composite`, `scenario`, `manual`, `assessment`) and fills in parameters. Admins add or change rules in CPQ 360 (draft → validate → dry run → four-eyes approval → publish, optionally to pilot users) and every extension picks them up within 15 minutes. No code change, build or store release. Only a new detector *type* needs code.
 
 ## Quick start (local, 5 minutes)
 
 ```bash
 # 1. Reference server
 cd server
-python3 -m cpq360_ext import-pack --data ./data --layer baseline ../extension/config/starter-baseline.json
+python3 -m cpq360_ext import-catalogue <CPQ360>/config/cpq_guidelines.md --data ./data --publish   # all 233 guidelines
+#   (or the illustrative starter pack: import-pack --data ./data --layer baseline ../extension/config/starter-baseline.json)
 python3 -m cpq360_ext import-pack --data ./data --layer customer ../extension/config/sample-customer.json
 python3 -m cpq360_ext load-export --data ./data ../tests/fixtures/sample-export.json   # or your CPQ 360 export
 python3 -m cpq360_ext create-key --data ./data --user you --role developer           # prints an API key
@@ -54,7 +63,8 @@ For production, run the server behind HTTPS (or `--tls-cert/--tls-key`), or moun
 
 ```bash
 node --test tests/js/*.test.js                 # 15 engine / detection / settings tests
-python3 -m unittest discover -s tests/py       # 18 server + JS/Python parity tests
+python3 -m unittest discover -s tests/py       # 26 server, catalogue and JS/Python parity tests
+CPQ360_CATALOGUE=<CPQ360>/config/cpq_guidelines.md python3 -m unittest tests/py/test_catalogue.py   # also imports the real catalogue
 python3 tests/e2e/run_e2e.py                   # 30 checks: real extension in Chrome for Testing against mock CPQ pages
 ```
 
@@ -78,7 +88,8 @@ python3 tools/build.py      # dist/cpq360-assist-extension-1.0.0.zip and dist/cp
 ## Known limits
 
 - `config/starter-selectors.json` is a starting point. Oracle CPQ markup differs by release and site, so validate the selectors on each client site and publish corrections as a selector pack. No extension release is needed.
-- The starter rule pack (`AST-*`) is illustrative. In production the baseline layer is the Oracle CPQ guideline catalogue served by CPQ 360.
+- The starter rule pack (`AST-*`) is illustrative and used only when nothing is connected. In production, import the CPQ 360 guideline catalogue as the baseline layer.
+- Live checks see one script at a time. Rules CPQ 360 decides through helper resolution, metadata or telemetry are candidates in the browser; the assessment result stays the authority.
 - Regex safety is enforced by validation (no back-references, nested quantifiers, look-behind or possessive forms) and a per-rule time budget in the dry run, not by the RE2 engine.
 - The reference server stores data in files. In a CPQ 360 installation, mount the routes on its user, project and assessment store.
 - Monaco and Ace marker support is implemented but was end-to-end tested only with CodeMirror 5 and textarea.

@@ -84,7 +84,13 @@
   function scheduleLint() { clearTimeout(lintTimer); lintTimer = setTimeout(lint, 250); }
 
   function target(text) {
-    return { kind: 'bml', objectType: (ctx && ctx.objectType) || 'bml_function', objectName: ctx && ctx.objectName, text: text };
+    return { kind: (ctx && ctx.kind) || 'bml', objectType: (ctx && ctx.objectType) || 'bml_function', objectName: ctx && ctx.objectName, text: text };
+  }
+
+  // Live checks use only rules the browser can decide; assessment, scenario and manual rules are shown from CPQ 360.
+  function liveRules() {
+    if (!cfg._live) cfg._live = Object.assign({}, cfg.effective, { rules: (cfg.effective.rules || []).filter(CPQ360Rules.isLive) });
+    return cfg._live;
   }
 
   function evalCtx() {
@@ -95,9 +101,9 @@
     if (!cfg || !ctx || !ctx.editor) return;
     var t0 = performance.now();
     var tg = target(lastText);
-    var results = CPQ360Rules.evaluate(cfg.effective, tg, evalCtx(), { role: cfg.role, lang: cfg.settings.lang });
+    var results = CPQ360Rules.evaluate(liveRules(), tg, evalCtx(), { role: cfg.role, lang: cfg.settings.lang });
     var facts = tg._facts || CPQ360Bml.analyse(lastText);
-    var counters = CPQ360Rules.counters(cfg.effective, facts);
+    var counters = tg.kind === 'bml' ? CPQ360Rules.counters(cfg.effective, facts) : [];
     var summary = CPQ360Rules.summarize(results);
     var ms = Math.round(performance.now() - t0);
     lastLint = { origin: 'local', results: results, counters: counters, summary: summary, ms: ms, at: Date.now(), versions: cfg.effective.versions, facts: { lines: facts.lines, complexity: facts.complexity, nesting: facts.nesting } };
@@ -145,7 +151,7 @@
     try {
       var r = await bridge('getText');
       var text = r && typeof r.text === 'string' ? r.text : lastText;
-      var res = await sw({ type: 'serverLint', payload: { kind: 'bml', objectType: ctx.objectType, objectName: ctx.objectName, host: location.hostname, text: text } });
+      var res = await sw({ type: 'serverLint', payload: { kind: ctx.kind || 'bml', objectType: ctx.objectType, objectName: ctx.objectName, host: location.hostname, text: text } });
       lastLint = Object.assign({}, lastLint, { origin: 'server', results: res.results, summary: res.summary, counters: res.counters || lastLint.counters, at: Date.now() });
       serverBusy = false;
       render();

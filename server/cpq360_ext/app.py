@@ -212,10 +212,39 @@ def make_handler(store: Store, starter_dir: Path | None = None):
                       "text": text, "metrics": metrics, "metadata": b.get("metadata")}
             role = ROLE_FOR_PANEL.get(u["role"], u["role"])
             facts = engine._facts_for(target)
-            results = engine.evaluate(eff, target, {"pageType": "bml_editor"}, role=role, lang=b.get("lang"))
+            live = dict(eff, rules=[r for r in eff["rules"] if engine.is_live(r)])
+            results = engine.evaluate(live, target, {"pageType": "bml_editor"}, role=role, lang=b.get("lang"))
+            results += self._assessment_results(eff, ex, b.get("objectType"), b.get("objectName"), {r["rule_id"] for r in results})
             self._json(200, {"results": results, "summary": engine.summarize(results), "counters": engine.counters(eff, facts),
                              "facts": {k: facts.get(k) for k in ("lines", "lines_total", "complexity", "nesting")},
                              "packVersions": eff["versions"], "at": now_iso()})
+
+        def _assessment_results(self, eff, ex, object_type, object_name, seen):
+            """Results the last CPQ 360 assessment recorded for this object, for rules the browser cannot decide."""
+            if not ex or not object_name:
+                return []
+            rules_by_id = {r["id"]: r for r in eff["rules"]}
+            run = ex.get("run") or {}
+            out = []
+            for g in exportmod.lookup(ex, object_type, object_name).get("guidelines") or []:
+                rid = g.get("rule_id") or g.get("id")
+                r = rules_by_id.get(rid)
+                if not r or rid in seen:
+                    continue
+                status = str(g.get("status") or g.get("result") or "NOT_TESTED").upper()
+                if status not in engine.RESULT_STATUSES:
+                    status = "NOT_TESTED"
+                lines = g.get("lines") or ([g["line"]] if g.get("line") else [])
+                detail = g.get("observed") if isinstance(g.get("observed"), str) else (r.get("title") or rid)
+                out.append({"rule_id": rid, "title": r.get("title"), "family": r.get("family"), "severity": r.get("severity"),
+                            "enforcement": r.get("enforcement") or "inform", "evaluation": r.get("evaluation") or "Auto",
+                            "why": r.get("why") or "", "fix": r.get("fix") or "", "source": "assessment",
+                            "candidate": bool(g.get("candidate")), "status": status,
+                            "reason": "CPQ 360 assessment run %s" % (str(run.get("date") or "")[:10] or run.get("id") or ""),
+                            "hits": [{"line": l, "detail": detail, "message": detail} for l in lines[:20]] or ([{"line": None, "detail": detail, "message": detail}] if status == "FAIL" else []),
+                            "message": detail})
+                seen.add(rid)
+            return out
 
         def evidence(self, q):
             u = self._user(EVIDENCE_ROLES)

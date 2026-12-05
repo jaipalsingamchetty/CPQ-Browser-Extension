@@ -22,7 +22,8 @@ class Parity(unittest.TestCase):
         cls.v = load("tests/vectors/cases.json")
         cls.packs = {"baseline": load("extension/config/starter-baseline.json"),
                      "customer": load("extension/config/sample-customer.json"),
-                     "project": cls.v["project_pack"]}
+                     "project": cls.v["project_pack"],
+                     "catalogue": load("tests/vectors/catalogue-sample-pack.json")}
 
     def test_cases(self):
         self.assertEqual(len(self.js["cases"]), len(self.v["cases"]))
@@ -53,6 +54,7 @@ class Parity(unittest.TestCase):
                 self.assertEqual(sorted(w["path"] for w in v["warnings"]), js["warnings"])
 
     def test_bundled_packs_valid(self):
+        self.assertTrue(rules.validate_pack(self.packs["catalogue"])["ok"])
         for k, js in self.js["valid"].items():
             self.assertTrue(js["ok"], (k, js["errors"]))
         known = list(self.packs["baseline"]["thresholds"])

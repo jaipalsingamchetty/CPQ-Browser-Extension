@@ -218,12 +218,17 @@
     var server = state.data && arr(state.data.guidelines);
     if (server && server.length) {
       el.appendChild(h('h2', { text: 'Guideline results from the last assessment' }));
+      var byId = {};
+      (state.cfg.effective.rules || []).forEach(function (r) { byId[r.id] = r; });
       server.forEach(function (g) {
+        var rule = byId[g.rule_id || g.id] || {};
         el.appendChild(h('div', { class: 'item' }, [
           h('div', { class: 'row' }, [stBadge(String(g.status || g.result || 'NOT_TESTED').toUpperCase()), h('span', { class: 'rid', text: g.rule_id || g.id || '' }), g.severity ? sevBadge(g.severity) : null,
             g.reviewer_verified ? h('span', { class: 'tag', text: 'reviewer verified' }) : null]),
-          h('div', { class: 'msg', text: g.title || g.rule_title || '' }),
-          g.why || g.reason ? h('div', { class: 'small muted', text: g.why || g.reason }) : null
+          h('div', { class: 'msg', text: rule.title || g.title || g.rule_title || '' }),
+          g.observed && typeof g.observed === 'string' ? h('div', { class: 'small', text: g.observed }) : null,
+          g.why || g.reason ? h('div', { class: 'small muted', text: g.why || g.reason }) : null,
+          rule.fix ? h('details', {}, [h('summary', { text: 'How to fix' }), h('p', { text: rule.fix })]) : null
         ]));
       });
     }
@@ -329,12 +334,28 @@
 
     el.appendChild(h('h2', { text: 'Submit as reviewer evidence' }));
     var rules = scenarioRules();
+    var pageType = context() && context().pageType;
+    // rules scoped to this page first, then the rest
+    rules.sort(function (a, b) {
+      var pa = a.applies_to && a.applies_to.pages && a.applies_to.pages.indexOf(pageType) >= 0 ? 0 : 1;
+      var pb = b.applies_to && b.applies_to.pages && b.applies_to.pages.indexOf(pageType) >= 0 ? 0 : 1;
+      return pa - pb || (a.id < b.id ? -1 : 1);
+    });
     var checks = h('div', { class: 'checks', id: 'evRules' });
     if (!rules.length) checks.appendChild(h('div', { class: 'muted small', text: 'No Scenario, Hybrid or Manual rules in the active rule packs.' }));
     rules.forEach(function (r) {
-      checks.appendChild(h('label', {}, [h('input', { type: 'checkbox', value: r.id }), h('span', { class: 'rid', text: r.id }), h('span', { text: r.title })]));
+      var scoped = r.applies_to && r.applies_to.pages && r.applies_to.pages.indexOf(pageType) >= 0;
+      checks.appendChild(h('label', { 'data-search': (r.id + ' ' + r.title + ' ' + (r.family || '')).toLowerCase(), title: (r.catalogue && r.catalogue.fail_when) || r.why || '' },
+        [h('input', { type: 'checkbox', value: r.id }), h('span', { class: 'rid', text: r.id }), h('span', { text: r.title }), scoped ? h('span', { class: 'tag', text: 'this page' }) : null]));
     });
-    el.appendChild(h('label', { class: 'f', text: 'Rules this scenario proves' }));
+    var evq = h('input', { type: 'text', id: 'evSearch', placeholder: 'Search ' + rules.length + ' rules by ID, title or family', oninput: function () {
+      var q = evq.value.trim().toLowerCase();
+      Array.prototype.forEach.call(checks.querySelectorAll('label[data-search]'), function (l) {
+        l.hidden = !!q && l.getAttribute('data-search').indexOf(q) < 0 && !l.querySelector('input').checked;
+      });
+    } });
+    el.appendChild(h('label', { class: 'f', for: 'evSearch', text: 'Rules this scenario proves' }));
+    el.appendChild(evq);
     el.appendChild(checks);
     el.appendChild(h('label', { class: 'f', text: 'Result' }));
     el.appendChild(h('div', { class: 'actions' }, [
@@ -457,18 +478,40 @@
     }, [])));
     el.appendChild(h('h2', { text: eff.rules.length + ' rules' }));
     var q = h('input', { type: 'text', placeholder: 'Filter by ID, title or family', oninput: function () { draw(); } });
+    var kind = h('select', { onchange: function () { draw(); } }, [
+      h('option', { value: '', text: 'All rules' }), h('option', { value: 'live', text: 'Checked live in the browser' }),
+      h('option', { value: 'assessment', text: 'Decided by the CPQ 360 assessment' }), h('option', { value: 'scenario', text: 'Need a recorded scenario' }),
+      h('option', { value: 'manual', text: 'Need a reviewer record' })]);
+    el.appendChild(h('div', { class: 'actions' }, [kind]));
     el.appendChild(q);
     var list = h('div');
     el.appendChild(list);
     function draw() {
       clear(list);
       var f = q.value.trim().toLowerCase();
-      eff.rules.filter(function (r) { return !f || (r.id + ' ' + r.title + ' ' + (r.family || '')).toLowerCase().indexOf(f) >= 0; }).slice(0, 300).forEach(function (r) {
+      var LIVE = { pattern: 1, ast_query: 1, metric: 1, metadata: 1, dom: 1, composite: 1 };
+      eff.rules.filter(function (r) {
+        var t = r.detector && r.detector.type;
+        if (kind.value === 'live' && !LIVE[t]) return false;
+        if (kind.value && kind.value !== 'live' && t !== kind.value) return false;
+        return !f || (r.id + ' ' + r.title + ' ' + (r.family || '')).toLowerCase().indexOf(f) >= 0;
+      }).slice(0, 400).forEach(function (r) {
+        var c = r.catalogue || {};
         list.appendChild(h('div', { class: 'item' }, [
           h('div', { class: 'row' }, [sevBadge(r.severity), h('span', { class: 'rid', text: r.id }), h('span', { class: 'tag', text: r.enforcement }), h('span', { class: 'tag', text: r.evaluation }),
             h('span', { class: 'tag', text: r.detector && r.detector.type }), r.status !== 'active' ? h('span', { class: 'tag', text: r.status }) : null, h('span', { class: 'tag right', text: r._source.rule })]),
           h('div', { class: 'msg', text: r.title }),
-          r._overrides ? h('div', { class: 'small muted', text: r._overrides.map(function (o) { return 'Override (' + o.layer + '): ' + Object.keys(o.set).join(', ') + (o.expires ? ' until ' + o.expires : '') + (o.justification ? ' · ' + o.justification : ''); }).join(' | ') }) : null
+          r._overrides ? h('div', { class: 'small muted', text: r._overrides.map(function (o) { return 'Override (' + o.layer + '): ' + Object.keys(o.set).join(', ') + (o.expires ? ' until ' + o.expires : '') + (o.justification ? ' · ' + o.justification : ''); }).join(' | ') }) : null,
+          h('details', {}, [h('summary', { text: 'Details' }),
+            c.method ? h('p', { text: 'Method: ' + c.method + (LIVE[r.detector && r.detector.type] ? ' · checked live in the browser' : r.detector && r.detector.type === 'assessment' ? ' · decided by the CPQ 360 assessment' : '') }) : null,
+            c.fail_when ? h('p', { text: 'Fails when: ' + c.fail_when }) : (r.why ? h('p', { text: r.why }) : null),
+            c.evidence ? h('p', { text: 'Evidence: ' + c.evidence }) : null,
+            r.fix ? h('p', { text: 'Fix: ' + r.fix }) : null,
+            c.related && c.related.length ? h('p', { text: 'Related: ' + c.related.join(', ') }) : null,
+            (c.sources || []).length ? h('p', {}, ['Source: '].concat(c.sources.map(function (sr, i) {
+              return h('span', {}, [i ? ', ' : '', /^https:\/\//.test(sr.url) ? h('a', { href: sr.url, target: '_blank', rel: 'noopener', text: sr.label }) : sr.label]);
+            }))) : (r.source ? h('p', { class: 'muted', text: 'Source: ' + r.source }) : null)
+          ])
         ]));
       });
     }

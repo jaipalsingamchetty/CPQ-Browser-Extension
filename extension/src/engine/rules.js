@@ -31,11 +31,12 @@
   var ID_RE = /^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$/;
   var MAX_HITS = 200;
   var MAX_TEXT = 500000;
+  var NOT_FOUND = 'required condition not found';
 
   // Parameters each detector type accepts. Anything else is rejected, so a pack
   // can never smuggle executable content in.
   var DETECTORS = {
-    pattern: { required: ['regex'], optional: ['flags', 'targets', 'max_hits'] },
+    pattern: { required: ['regex'], optional: ['flags', 'targets', 'max_hits', 'code_only'] },
     ast_query: { required: ['node'], optional: ['name_in', 'name_regex', 'inside', 'assign_to_regex', 'value_regex', 'gt', 'gte', 'lt', 'lte', 'depth_gt'] },
     metric: { required: ['metric', 'operator'], optional: ['value', 'threshold_ref'] },
     metadata: { required: ['object', 'field', 'operator'], optional: ['value', 'threshold_ref', 'name_field'] },
@@ -43,11 +44,47 @@
     dom: { required: ['selector_ref', 'condition'], optional: ['text_regex'] },
     composite: { required: [], optional: ['all', 'any', 'not'] },
     scenario: { required: ['steps'], optional: ['expected'] },
-    manual: { required: [], optional: ['evidence_needed'] }
+    manual: { required: [], optional: ['evidence_needed'] },
+    assessment: { required: [], optional: ['evidence_needed'] }
   };
   var AST_NODES = ['call', 'numeric_literal', 'string_literal', 'loop'];
   var METRICS = ['lines', 'lines_total', 'complexity', 'nesting', 'length_chars', 'p50_ms', 'p95_ms', 'p99_ms', 'ms_per_line', 'error_rate'];
-  var SERVER_ONLY = { dependency: 1, scenario: 1, manual: 1 };
+  var SERVER_ONLY = { dependency: 1, scenario: 1, manual: 1, assessment: 1 };
+  // Detector types that can decide a rule from the open page or code (used for live checks).
+  var LIVE = { pattern: 1, ast_query: 1, metric: 1, metadata: 1, dom: 1, composite: 1 };
+  function isLive(rule) {
+    var d = rule && rule.detector;
+    if (!d || !LIVE[d.type]) return false;
+    if (d.type !== 'composite') return true;
+    var subs = d.all || d.any || (d.not ? [d.not] : []);
+    return subs.every(function (x) { return isLive({ detector: x }); });
+  }
+
+  /** Blank comments and string contents (line numbers and lengths kept), as CPQ 360 does before regex checks. */
+  function stripCode(src) {
+    var out = '', i = 0, n = src.length, c, q;
+    while (i < n) {
+      c = src[i];
+      if (c === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') { out += ' '; i++; } continue; }
+      if (c === '/' && src[i + 1] === '*') {
+        out += '  '; i += 2;
+        while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ' '; i++; }
+        if (i < n) { out += '  '; i += 2; }
+        continue;
+      }
+      if (c === '"' || c === "'" || c === '`') {
+        q = c; out += c; i++;
+        while (i < n && src[i] !== q) {
+          if (src[i] === '\\' && i + 1 < n) { out += ' ' + (src[i + 1] === '\n' ? '\n' : ' '); i += 2; continue; }
+          out += src[i] === '\n' ? '\n' : ' '; i++;
+        }
+        if (i < n) { out += q; i++; }
+        continue;
+      }
+      out += c; i++;
+    }
+    return out;
+  }
 
   // ---------------------------------------------------------------- helpers
   function isObj(x) { return x !== null && typeof x === 'object' && !Array.isArray(x); }
@@ -73,6 +110,8 @@
     if (global) f += 'g';
     return new RegExp(src, f);
   }
+
+  function trimWs(x) { return String(x).replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, ''); }
 
   function lineOf(text, index) {
     var line = 1;
@@ -134,6 +173,7 @@
       case 'pattern':
         checkRegex('regex');
         if (det.flags !== undefined && !/^[im]*$/.test(det.flags)) errors.push({ path: path + '.flags', msg: 'flags may only contain i and m' });
+        if (det.code_only !== undefined && typeof det.code_only !== 'boolean') errors.push({ path: path + '.code_only', msg: 'must be true or false' });
         if (det.targets !== undefined && (!Array.isArray(det.targets) || det.targets.some(function (t) { return TARGET_KINDS.indexOf(t) < 0; })))
           errors.push({ path: path + '.targets', msg: 'targets must be a list of: ' + TARGET_KINDS.join(', ') });
         break;
@@ -331,12 +371,15 @@
       case 'pattern': {
         var kinds = det.targets || ['bml'];
         if (kinds.indexOf(target.kind || 'bml') < 0) return { hits: [] };
-        var text = String(target.text || '').slice(0, MAX_TEXT);
+        var raw = String(target.text || '').slice(0, MAX_TEXT);
+        var text = raw;
+        if (det.code_only && (target.kind || 'bml') !== 'html' && (target.kind || 'bml') !== 'template' && (target.kind || 'bml') !== 'css') text = stripCode(raw);
         var re = buildRegex(det.regex, det.flags, true);
         var max = Math.min(det.max_hits || MAX_HITS, MAX_HITS);
         var m;
         while ((m = re.exec(text)) !== null) {
-          hits.push({ line: lineOf(text, m.index), detail: m[0].slice(0, 120) });
+          // match on the stripped text, show the original (same offsets)
+          hits.push({ line: lineOf(text, m.index), detail: trimWs(raw.substr(m.index, m[0].length).slice(0, 120)) });
           if (m[0].length === 0) re.lastIndex++;
           if (hits.length >= max) break;
         }
@@ -439,7 +482,7 @@
         if (det.not) {
           var nr = runDetector(det.not, rule, target, ctx, effective);
           if (nr.unsupported) return nr;
-          return { hits: nr.hits.length ? [] : [{ line: null, detail: 'required condition not found' }] };
+          return { hits: nr.hits.length ? [] : [{ line: null, detail: NOT_FOUND }] };
         }
         subs = det.all || det.any || [];
         results = subs.map(function (d) { return runDetector(d, rule, target, ctx, effective); });
@@ -448,7 +491,9 @@
         var fire = det.all ? withHits.length === subs.length : withHits.length > 0;
         if (!fire) return { hits: [] };
         withHits.forEach(function (x) { hits = hits.concat(x.hits); });
-        return { hits: hits.slice(0, MAX_HITS) };
+        // a satisfied "not" condition is context, not a location: keep it only if nothing else matched
+        var located = hits.filter(function (h) { return h.detail !== NOT_FOUND; });
+        return { hits: (located.length ? located : hits).slice(0, MAX_HITS) };
       }
       default:
         if (SERVER_ONLY[det.type]) return { unsupported: true, reason: det.type + ' rules are decided by CPQ 360 or a reviewer' };
@@ -525,7 +570,8 @@
         else if (rule.evaluation === 'Scenario' || rule.evaluation === 'Manual') { base.status = 'NOT_TESTED'; base.candidate = true; base.reason = 'decided by a reviewer'; }
         else base.status = 'FAIL';
       } else {
-        base.status = (rule.evaluation === 'Scenario' || rule.evaluation === 'Manual' || rule.evaluation === 'Hybrid') ? 'NOT_TESTED' : 'PASS';
+        // Hybrid with no static candidate passes (as CPQ 360 reports it); Scenario/Manual are never auto-decided.
+        base.status = (rule.evaluation === 'Scenario' || rule.evaluation === 'Manual') ? 'NOT_TESTED' : 'PASS';
         if (base.status === 'NOT_TESTED') base.reason = 'needs a scenario or reviewer record';
       }
       base.message = base.hits.length ? base.hits[0].message : fill(tx.message, rule, effective);
@@ -577,6 +623,8 @@
     evaluate: evaluate,
     summarize: summarize,
     counters: counters,
-    unsafeRegexReason: unsafeRegexReason
+    unsafeRegexReason: unsafeRegexReason,
+    isLive: isLive,
+    stripCode: stripCode
   };
 });

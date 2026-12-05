@@ -15,6 +15,7 @@ import time
 from . import bml as _bml
 
 ENGINE_VERSION = "1.0.0"
+RESULT_STATUSES = ["PASS", "FAIL", "NOT_TESTED", "NOT_APPLICABLE"]
 LAYERS = ["baseline", "customer", "project"]
 SEVERITIES = ["Critical", "High", "Medium", "Low"]
 SEVERITY_RANK = {"Critical": 4, "High": 3, "Medium": 2, "Low": 1}
@@ -28,9 +29,10 @@ TARGET_KINDS = ["bml", "script", "css", "html", "template"]
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$")
 MAX_HITS = 200
 MAX_TEXT = 500_000
+NOT_FOUND = "required condition not found"
 
 DETECTORS = {
-    "pattern": {"required": ["regex"], "optional": ["flags", "targets", "max_hits"]},
+    "pattern": {"required": ["regex"], "optional": ["flags", "targets", "max_hits", "code_only"]},
     "ast_query": {"required": ["node"], "optional": ["name_in", "name_regex", "inside", "assign_to_regex", "value_regex", "gt", "gte", "lt", "lte", "depth_gt"]},
     "metric": {"required": ["metric", "operator"], "optional": ["value", "threshold_ref"]},
     "metadata": {"required": ["object", "field", "operator"], "optional": ["value", "threshold_ref", "name_field"]},
@@ -39,10 +41,62 @@ DETECTORS = {
     "composite": {"required": [], "optional": ["all", "any", "not"]},
     "scenario": {"required": ["steps"], "optional": ["expected"]},
     "manual": {"required": [], "optional": ["evidence_needed"]},
+    "assessment": {"required": [], "optional": ["evidence_needed"]},
 }
 AST_NODES = ["call", "numeric_literal", "string_literal", "loop"]
 METRICS = ["lines", "lines_total", "complexity", "nesting", "length_chars", "p50_ms", "p95_ms", "p99_ms", "ms_per_line", "error_rate"]
-SERVER_ONLY = {"dependency", "scenario", "manual"}
+SERVER_ONLY = {"dependency", "scenario", "manual", "assessment"}
+LIVE = {"pattern", "ast_query", "metric", "metadata", "dom", "composite"}
+
+
+def is_live(rule) -> bool:
+    d = (rule or {}).get("detector") or {}
+    if d.get("type") not in LIVE:
+        return False
+    if d["type"] != "composite":
+        return True
+    subs = d.get("all") or d.get("any") or ([d["not"]] if d.get("not") else [])
+    return all(is_live({"detector": x}) for x in subs)
+
+
+def strip_code(src: str) -> str:
+    """Blank comments and string contents (line numbers and lengths kept); mirrors stripCode() in rules.js."""
+    out, i, n = [], 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            while i < n and src[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "*":
+            out.append("  ")
+            i += 2
+            while i < n and not (src[i] == "*" and i + 1 < n and src[i + 1] == "/"):
+                out.append("\n" if src[i] == "\n" else " ")
+                i += 1
+            if i < n:
+                out.append("  ")
+                i += 2
+            continue
+        if c in "\"'`":
+            q = c
+            out.append(c)
+            i += 1
+            while i < n and src[i] != q:
+                if src[i] == "\\" and i + 1 < n:
+                    out.append(" " + ("\n" if src[i + 1] == "\n" else " "))
+                    i += 2
+                    continue
+                out.append("\n" if src[i] == "\n" else " ")
+                i += 1
+            if i < n:
+                out.append(q)
+                i += 1
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 # ------------------------------------------------------------------ helpers
@@ -201,6 +255,8 @@ def _validate_detector(det, path, errors, names):
         check_regex("regex")
         if "flags" in det and not re.fullmatch(r"[im]*", str(det["flags"])):
             errors.append({"path": path + ".flags", "msg": "flags may only contain i and m"})
+        if "code_only" in det and not isinstance(det["code_only"], bool):
+            errors.append({"path": path + ".code_only", "msg": "must be true or false"})
         if "targets" in det and (not isinstance(det["targets"], list) or any(x not in TARGET_KINDS for x in det["targets"])):
             errors.append({"path": path + ".targets", "msg": "targets must be a list of: " + ", ".join(TARGET_KINDS)})
     elif t == "ast_query":
@@ -451,11 +507,12 @@ def _run(det, rule, target, ctx, eff):
     if t == "pattern":
         if kind not in (det.get("targets") or ["bml"]):
             return []
-        text = str(target.get("text") or "")[:MAX_TEXT]
+        raw = str(target.get("text") or "")[:MAX_TEXT]
+        text = strip_code(raw) if det.get("code_only") and kind not in ("html", "template", "css") else raw
         rx = _regex(det["regex"], det.get("flags"))
         mx = min(det.get("max_hits") or MAX_HITS, MAX_HITS)
         for m in rx.finditer(text):
-            hits.append({"line": _line_of(text, m.start()), "detail": m.group(0)[:120]})
+            hits.append({"line": _line_of(text, m.start()), "detail": raw[m.start():m.end()][:120].strip(" \t\r\n")})
             if len(hits) >= mx:
                 break
         return hits
@@ -577,7 +634,7 @@ def _run(det, rule, target, ctx, eff):
     if t == "composite":
         if "not" in det:
             inner = _run(det["not"], rule, target, ctx, eff)
-            return [] if inner else [{"line": None, "detail": "required condition not found"}]
+            return [] if inner else [{"line": None, "detail": NOT_FOUND}]
         subs = det.get("all") or det.get("any") or []
         results = []
         for d in subs:
@@ -593,7 +650,8 @@ def _run(det, rule, target, ctx, eff):
             return []
         for x in with_hits:
             hits.extend(x)
-        return hits[:MAX_HITS]
+        located = [h for h in hits if h["detail"] != NOT_FOUND]
+        return (located or hits)[:MAX_HITS]
     if t in SERVER_ONLY:
         raise _Unsupported("%s rules are decided by CPQ 360 or a reviewer" % t)
     raise _Unsupported("unknown detector " + str(t))
@@ -689,7 +747,7 @@ def evaluate(eff, target, ctx=None, role=None, lang=None, include_draft=False, o
             else:
                 base["status"] = "FAIL"
         else:
-            base["status"] = "NOT_TESTED" if ev in ("Scenario", "Manual", "Hybrid") else "PASS"
+            base["status"] = "NOT_TESTED" if ev in ("Scenario", "Manual") else "PASS"
             if base["status"] == "NOT_TESTED":
                 base["reason"] = "needs a scenario or reviewer record"
         base["message"] = base["hits"][0]["message"] if base["hits"] else _fill(tx["message"], rule, eff)

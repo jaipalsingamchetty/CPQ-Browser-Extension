@@ -1,6 +1,6 @@
 {
   "name": "cpq360-assist",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "CPQ 360 Assist browser extension, reference extension API and tests",
   "scripts": {

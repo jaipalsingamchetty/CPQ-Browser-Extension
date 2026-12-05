@@ -8,7 +8,8 @@ const invalid = require(path.join(root, 'tests/vectors/invalid-packs.json'));
 const packs = {
   baseline: require(path.join(root, 'extension/config/starter-baseline.json')),
   customer: require(path.join(root, 'extension/config/sample-customer.json')),
-  project: V.project_pack
+  project: V.project_pack,
+  catalogue: require(path.join(root, 'tests/vectors/catalogue-sample-pack.json'))
 };
 const out = { cases: [], invalid: [], valid: {} };
 for (const c of V.cases) {
@@ -23,7 +24,7 @@ for (const p of invalid) {
   const v = R.validatePack(p, {});
   out.invalid.push({ ok: v.ok, errors: v.errors.map(e => e.path + ' | ' + e.msg.split(':')[0]).sort(), warnings: v.warnings.map(w => w.path).sort() });
 }
-for (const k of Object.keys(packs)) {
+for (const k of ['baseline', 'customer', 'project']) {
   const known = k === 'baseline' ? [] : Object.keys(packs.baseline.thresholds).concat(k === 'project' ? Object.keys(packs.customer.thresholds) : []);
   out.valid[k] = R.validatePack(packs[k], { knownThresholds: known });
 }
