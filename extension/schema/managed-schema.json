@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "serverUrl": {
+      "title": "CPQ 360 server URL",
+      "description": "Base URL of the client's CPQ 360 server, for example https://cpq360.client.com",
+      "type": "string"
+    },
+    "environments": {
+      "title": "Oracle CPQ environments",
+      "description": "Sites the extension recognises. type is DEV, TEST, UAT or PROD.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "host": { "type": "string" },
+          "label": { "type": "string" },
+          "type": { "type": "string" },
+          "project": { "type": "string" }
+        }
+      }
+    },
+    "recordOnProd": {
+      "title": "Allow scenario recording on PROD",
+      "description": "Default false. Recording is always off on unknown sites.",
+      "type": "boolean"
+    },
+    "allowOffline": {
+      "title": "Allow offline mode",
+      "description": "Allow users to load a CPQ 360 JSON export instead of connecting to a server.",
+      "type": "boolean"
+    },
+    "telemetry": {
+      "title": "Usage telemetry to the CPQ 360 server",
+      "type": "boolean"
+    },
+    "freshnessDays": {
+      "title": "Days before assessment data is shown as stale",
+      "type": "integer"
+    },
+    "lockSettings": {
+      "title": "Prevent users from changing managed settings",
+      "type": "boolean"
+    }
+  }
+}

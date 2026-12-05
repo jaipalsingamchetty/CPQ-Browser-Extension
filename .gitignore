@@ -1,0 +1,6 @@
+dist/
+tests/e2e/out/
+server/data/
+__pycache__/
+*.pyc
+node_modules/

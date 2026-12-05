@@ -1,0 +1,114 @@
+"""Command line: python -m cpq360_ext <command>
+
+  serve        --data DIR [--host 127.0.0.1] [--port 8360] [--tls-cert F --tls-key F]
+  create-key   --data DIR --user NAME --role developer|tester|analyst|sales|admin|approver|portal
+  revoke       --data DIR --user NAME
+  validate     PACK.json|PACK.yaml [--below baseline.json ...]
+  import-pack  --data DIR --layer baseline|customer|project PACK.json|PACK.yaml
+  load-export  --data DIR EXPORT.json
+  selectors    --data DIR SELECTORS.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import export as exportmod
+from . import rules as engine
+from .app import serve
+from .store import Store, StoreError
+
+HERE = Path(__file__).resolve().parent
+STARTER = HERE / "defaults"
+
+
+def _load(path: str):
+    text = Path(path).read_text(encoding="utf-8")
+    if path.endswith((".yaml", ".yml")):
+        import yaml  # type: ignore
+        return yaml.safe_load(text)
+    return json.loads(text)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="cpq360_ext", description="CPQ 360 extension API (reference server)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("serve")
+    s.add_argument("--data", required=True)
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8360)
+    s.add_argument("--tls-cert")
+    s.add_argument("--tls-key")
+    k = sub.add_parser("create-key")
+    k.add_argument("--data", required=True)
+    k.add_argument("--user", required=True)
+    k.add_argument("--role", required=True)
+    r = sub.add_parser("revoke")
+    r.add_argument("--data", required=True)
+    r.add_argument("--user", required=True)
+    v = sub.add_parser("validate")
+    v.add_argument("pack")
+    v.add_argument("--below", nargs="*", default=[], help="lower-layer packs whose thresholds this pack may reference")
+    i = sub.add_parser("import-pack")
+    i.add_argument("--data", required=True)
+    i.add_argument("--layer", required=True, choices=engine.LAYERS)
+    i.add_argument("pack")
+    e = sub.add_parser("load-export")
+    e.add_argument("--data", required=True)
+    e.add_argument("export")
+    se = sub.add_parser("selectors")
+    se.add_argument("--data", required=True)
+    se.add_argument("pack")
+    a = ap.parse_args(argv)
+
+    try:
+        if a.cmd == "serve":
+            httpd = serve(a.data, a.host, a.port, str(STARTER) if STARTER.exists() else None, a.tls_cert, a.tls_key)
+            scheme = "https" if a.tls_cert else "http"
+            print("CPQ 360 extension API on %s://%s:%d  (admin page: /admin)" % (scheme, a.host, a.port), flush=True)
+            try:
+                httpd.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            return 0
+        if a.cmd == "create-key":
+            print(Store(a.data).create_key(a.user, a.role))
+            return 0
+        if a.cmd == "revoke":
+            print("revoked %d key(s)" % Store(a.data).revoke_user(a.user))
+            return 0
+        if a.cmd == "validate":
+            known = []
+            for b in a.below:
+                known += list((_load(b).get("thresholds") or {}).keys())
+            res = engine.validate_pack(_load(a.pack), known_thresholds=known)
+            for e_ in res["errors"]:
+                print("ERROR   %s: %s" % (e_["path"], e_["msg"]))
+            for w in res["warnings"]:
+                print("WARNING %s: %s" % (w["path"], w["msg"]))
+            print("valid" if res["ok"] else "invalid")
+            return 0 if res["ok"] else 1
+        if a.cmd == "import-pack":
+            print(json.dumps(Store(a.data).import_published(a.layer, _load(a.pack), "cli")))
+            return 0
+        if a.cmd == "load-export":
+            data = exportmod.normalise(_load(a.export))
+            Store(a.data).save_export(data, "cli")
+            print("loaded %d findings, %d guideline results, %d assets" % (len(data["findings"]), len(data["guidelines"]), len(data["assets"])))
+            return 0
+        if a.cmd == "selectors":
+            Store(a.data).save_selectors(_load(a.pack), "cli")
+            print("selector pack published")
+            return 0
+    except StoreError as e:
+        print("error: %s" % e.message, file=sys.stderr)
+        if e.detail:
+            print(json.dumps(e.detail, indent=2), file=sys.stderr)
+        return 2
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

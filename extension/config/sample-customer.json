@@ -1,0 +1,41 @@
+{
+  "layer": "customer",
+  "version": "1",
+  "name": "Sample customer policy pack",
+  "thresholds": {
+    "max_discount_pct": 30,
+    "bml_max_lines": 200
+  },
+  "rules": [
+    {
+      "id": "CUS-PRC-014",
+      "family": "Pricing",
+      "title": "No hard-coded discount above the approval limit",
+      "severity": "High",
+      "enforcement": "gate",
+      "evaluation": "Auto",
+      "applies_to": { "kinds": ["bml"] },
+      "detector": {
+        "type": "ast_query",
+        "node": "numeric_literal",
+        "assign_to_regex": "discount",
+        "gt": { "threshold_ref": "max_discount_pct" }
+      },
+      "message": "Discount above {max_discount_pct}% is hard-coded: {detail}.",
+      "why": "Bypasses the approval chain and the price-governance policy.",
+      "fix": "Read the limit from the Discount_Limits Data Table and route to approval.",
+      "personas": ["developer", "tester"],
+      "status": "active",
+      "source": "Pricing policy v2"
+    }
+  ],
+  "overrides": [
+    {
+      "rule_id": "AST-BML-005",
+      "set": { "severity": "Low", "enforcement": "inform" },
+      "justification": "Debug output is allowed on DEV during the 2027 Q1 pricing rebuild",
+      "expires": "2027-03-31",
+      "by": "cpq.admin"
+    }
+  ]
+}

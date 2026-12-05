@@ -1,0 +1,168 @@
+[
+ {
+  "layer": "nope"
+ },
+ {
+  "layer": "customer",
+  "rules": [
+   {
+    "id": "bad id",
+    "title": "",
+    "severity": "Huge",
+    "message": "",
+    "detector": {
+     "type": "pattern",
+     "regex": "(a+)+",
+     "flags": "g",
+     "targets": [
+      "x"
+     ],
+     "extra": 1
+    }
+   }
+  ]
+ },
+ {
+  "layer": "customer",
+  "rules": [
+   {
+    "id": "CUS-A-1",
+    "title": "t",
+    "severity": "Low",
+    "message": "m",
+    "detector": {
+     "type": "script",
+     "code": "alert(1)"
+    }
+   }
+  ]
+ },
+ {
+  "layer": "customer",
+  "rules": [
+   {
+    "id": "CUS-A-1",
+    "title": "t",
+    "severity": "Low",
+    "message": "m",
+    "detector": {
+     "type": "metric",
+     "metric": "foo",
+     "operator": "bigger"
+    }
+   },
+   {
+    "id": "CUS-A-1",
+    "title": "t",
+    "severity": "Low",
+    "message": "m",
+    "detector": {
+     "type": "metric",
+     "metric": "lines",
+     "operator": "gt",
+     "threshold_ref": "undefined_t"
+    }
+   }
+  ]
+ },
+ {
+  "layer": "customer",
+  "overrides": [
+   {
+    "rule_id": "X-1",
+    "set": {
+     "status": "disabled"
+    }
+   },
+   {
+    "rule_id": "X-2",
+    "set": {
+     "detector": {}
+    }
+   },
+   {
+    "rule_id": "X-3",
+    "set": {
+     "severity": "Low"
+    },
+    "justification": "short",
+    "expires": "soon"
+   }
+  ]
+ },
+ {
+  "layer": "baseline",
+  "overrides": [
+   {
+    "rule_id": "X-1",
+    "set": {
+     "fix": "a"
+    }
+   }
+  ]
+ },
+ {
+  "layer": "customer",
+  "rules": [
+   {
+    "id": "CUS-A-2",
+    "title": "t",
+    "severity": "Low",
+    "message": "m",
+    "detector": {
+     "type": "composite",
+     "all": [
+      {
+       "type": "pattern",
+       "regex": "(?i)x"
+      },
+      {
+       "type": "ast_query",
+       "node": "call",
+       "inside": "function",
+       "gt": {
+        "threshold_ref": "zz"
+       }
+      }
+     ],
+     "any": []
+    }
+   }
+  ]
+ },
+ {
+  "layer": "customer",
+  "rules": [
+   {
+    "id": "CUS-A-3",
+    "title": "t",
+    "severity": "Low",
+    "message": "m",
+    "detector": {
+     "type": "pattern",
+     "regex": "(?<=a)b"
+    }
+   },
+   {
+    "id": "CUS-A-4",
+    "title": "t",
+    "severity": "Low",
+    "message": "m",
+    "detector": {
+     "type": "pattern",
+     "regex": "a\\1"
+    }
+   },
+   {
+    "id": "CUS-A-5",
+    "title": "t",
+    "severity": "Low",
+    "message": "m",
+    "detector": {
+     "type": "pattern",
+     "regex": "[unclosed"
+    }
+   }
+  ]
+ }
+]

@@ -1,0 +1,662 @@
+{
+ "now": "2026-12-05",
+ "project_pack": {
+  "layer": "project",
+  "version": "p1",
+  "thresholds": {
+   "bml_max_nesting": 3
+  },
+  "rules": [
+   {
+    "id": "PRJ-COMP-001",
+    "title": "composite all",
+    "severity": "Medium",
+    "message": "Loop + bmql: {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "composite",
+     "all": [
+      {
+       "type": "ast_query",
+       "node": "loop"
+      },
+      {
+       "type": "ast_query",
+       "node": "call",
+       "name_in": [
+        "bmql"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "PRJ-COMP-002",
+    "title": "composite not",
+    "severity": "Low",
+    "message": "No return statement",
+    "fix": "x",
+    "detector": {
+     "type": "composite",
+     "not": {
+      "type": "pattern",
+      "regex": "\\breturn\\b"
+     }
+    }
+   },
+   {
+    "id": "PRJ-META-001",
+    "title": "metadata",
+    "severity": "High",
+    "message": "Attribute {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "metadata",
+     "object": "attributes",
+     "field": "hidden",
+     "operator": "eq",
+     "value": true
+    }
+   },
+   {
+    "id": "PRJ-META-002",
+    "title": "metadata regex",
+    "severity": "Low",
+    "message": "Bad name {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "metadata",
+     "object": "attributes",
+     "field": "name",
+     "operator": "not_regex",
+     "value": "^[a-z][A-Za-z0-9]*_[a-z]$"
+    }
+   },
+   {
+    "id": "PRJ-LOOP-001",
+    "title": "deep loops",
+    "severity": "Medium",
+    "message": "Loop deeper than 1: {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "ast_query",
+     "node": "loop",
+     "depth_gt": 1
+    }
+   },
+   {
+    "id": "PRJ-STR-001",
+    "title": "string match",
+    "severity": "Low",
+    "message": "Quoted text {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "ast_query",
+     "node": "string_literal",
+     "value_regex": "quoted"
+    }
+   },
+   {
+    "id": "PRJ-NUM-001",
+    "title": "numbers in loops",
+    "severity": "Low",
+    "message": "Literal {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "ast_query",
+     "node": "numeric_literal",
+     "inside": "loop",
+     "gte": 3
+    }
+   },
+   {
+    "id": "PRJ-PAT-001",
+    "title": "multiline pattern",
+    "severity": "Low",
+    "message": "Line starts with if",
+    "fix": "x",
+    "detector": {
+     "type": "pattern",
+     "regex": "^\\s*if",
+     "flags": "m"
+    }
+   },
+   {
+    "id": "PRJ-DEP-001",
+    "title": "dependency",
+    "severity": "Low",
+    "message": "fan in",
+    "fix": "x",
+    "detector": {
+     "type": "dependency",
+     "relation": "fan_in",
+     "count_gt": 5
+    }
+   },
+   {
+    "id": "PRJ-DOM-001",
+    "title": "dom",
+    "severity": "Low",
+    "message": "dom",
+    "fix": "x",
+    "detector": {
+     "type": "dom",
+     "selector_ref": "quote_total",
+     "condition": "absent"
+    }
+   },
+   {
+    "id": "PRJ-MET-001",
+    "title": "p95 explicit",
+    "severity": "High",
+    "message": "p95 {value} ms",
+    "fix": "x",
+    "detector": {
+     "type": "metric",
+     "metric": "p95_ms",
+     "operator": "gte",
+     "value": 1000
+    }
+   },
+   {
+    "id": "PRJ-DRAFT-001",
+    "title": "draft rule",
+    "severity": "Low",
+    "status": "draft",
+    "message": "draft",
+    "fix": "x",
+    "detector": {
+     "type": "pattern",
+     "regex": "x"
+    }
+   },
+   {
+    "id": "PRJ-LOC-001",
+    "title": "localised",
+    "severity": "Low",
+    "message": "English {bml_max_nesting}",
+    "fix": "x",
+    "messages": {
+     "de": {
+      "message": "Deutsch {bml_max_nesting}",
+      "fix": "Beheben"
+     }
+    },
+    "detector": {
+     "type": "metric",
+     "metric": "nesting",
+     "operator": "gt",
+     "threshold_ref": "bml_max_nesting"
+    }
+   }
+  ],
+  "overrides": [
+   {
+    "rule_id": "AST-BML-007",
+    "set": {
+     "status": "disabled"
+    },
+    "justification": "Endpoints are reviewed separately",
+    "expires": "2099-01-01"
+   },
+   {
+    "rule_id": "AST-BML-002",
+    "set": {
+     "severity": "High"
+    },
+    "justification": "expired override test",
+    "expires": "2001-01-01"
+   },
+   {
+    "rule_id": "NOPE-001",
+    "set": {
+     "fix": "x"
+    }
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "pricing-None",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "// Pricing helper\ndiscount = 45;\nmaxDiscount = 20.5;\ntoken = \"abc123secret\";\napiKey = 'short';\nfor line in line_process {\n  rows = bmql(\"select a from T where b = $x\");\n  if (x > 1 and y < 2) {\n    print(x);\n    v = util.calc(line);\n  }\n}\nurl = \"https://erp.example.com/api\";\n/* block comment\n   spanning */ total = -5;\nreturn total;",
+    "metrics": {
+     "p95_ms": 1200
+    },
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": null,
+   "lang": null
+  },
+  {
+   "name": "pricing-developer",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "// Pricing helper\ndiscount = 45;\nmaxDiscount = 20.5;\ntoken = \"abc123secret\";\napiKey = 'short';\nfor line in line_process {\n  rows = bmql(\"select a from T where b = $x\");\n  if (x > 1 and y < 2) {\n    print(x);\n    v = util.calc(line);\n  }\n}\nurl = \"https://erp.example.com/api\";\n/* block comment\n   spanning */ total = -5;\nreturn total;",
+    "metrics": {
+     "p95_ms": 1200
+    },
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "developer",
+   "lang": null
+  },
+  {
+   "name": "pricing-tester",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "// Pricing helper\ndiscount = 45;\nmaxDiscount = 20.5;\ntoken = \"abc123secret\";\napiKey = 'short';\nfor line in line_process {\n  rows = bmql(\"select a from T where b = $x\");\n  if (x > 1 and y < 2) {\n    print(x);\n    v = util.calc(line);\n  }\n}\nurl = \"https://erp.example.com/api\";\n/* block comment\n   spanning */ total = -5;\nreturn total;",
+    "metrics": {
+     "p95_ms": 1200
+    },
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "tester",
+   "lang": null
+  },
+  {
+   "name": "nested-None",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "if (a) {\n  if (b) {\n    for i in list {\n      while (c) {\n        if (d or e) {\n          x = commerce.getAttr(\"q\", i);\n        } elif (f) { y = 3; } else { y = 4; }\n      }\n    }\n  }\n}\ns = a == b ? 1 : 2;\narr[0] = 30;\nobj.discount_pct = 31;",
+    "metrics": {},
+    "metadata": {
+     "attributes": [
+      {
+       "name": "discount_pct",
+       "hidden": true
+      },
+      {
+       "name": "Bad Name",
+       "hidden": false
+      },
+      {
+       "variableName": "noName"
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": null,
+   "lang": "de"
+  },
+  {
+   "name": "nested-developer",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "if (a) {\n  if (b) {\n    for i in list {\n      while (c) {\n        if (d or e) {\n          x = commerce.getAttr(\"q\", i);\n        } elif (f) { y = 3; } else { y = 4; }\n      }\n    }\n  }\n}\ns = a == b ? 1 : 2;\narr[0] = 30;\nobj.discount_pct = 31;",
+    "metrics": {},
+    "metadata": {
+     "attributes": [
+      {
+       "name": "discount_pct",
+       "hidden": true
+      },
+      {
+       "name": "Bad Name",
+       "hidden": false
+      },
+      {
+       "variableName": "noName"
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "developer",
+   "lang": "de"
+  },
+  {
+   "name": "nested-tester",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "if (a) {\n  if (b) {\n    for i in list {\n      while (c) {\n        if (d or e) {\n          x = commerce.getAttr(\"q\", i);\n        } elif (f) { y = 3; } else { y = 4; }\n      }\n    }\n  }\n}\ns = a == b ? 1 : 2;\narr[0] = 30;\nobj.discount_pct = 31;",
+    "metrics": {},
+    "metadata": {
+     "attributes": [
+      {
+       "name": "discount_pct",
+       "hidden": true
+      },
+      {
+       "name": "Bad Name",
+       "hidden": false
+      },
+      {
+       "variableName": "noName"
+      }
+     ]
+    }
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "tester",
+   "lang": "de"
+  },
+  {
+   "name": "strings-None",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "msg = \"line1\\nline2 \\\"quoted\\\" http://not-a-url-in-string\";\n// url in comment https://comment.example.com\npassword = \"Sup3rS3cret!\";\nx = 'unterminated",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": null,
+   "lang": null
+  },
+  {
+   "name": "strings-developer",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "msg = \"line1\\nline2 \\\"quoted\\\" http://not-a-url-in-string\";\n// url in comment https://comment.example.com\npassword = \"Sup3rS3cret!\";\nx = 'unterminated",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "developer",
+   "lang": null
+  },
+  {
+   "name": "strings-tester",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "msg = \"line1\\nline2 \\\"quoted\\\" http://not-a-url-in-string\";\n// url in comment https://comment.example.com\npassword = \"Sup3rS3cret!\";\nx = 'unterminated",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "tester",
+   "lang": null
+  },
+  {
+   "name": "empty-None",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": null,
+   "lang": null
+  },
+  {
+   "name": "empty-developer",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "developer",
+   "lang": null
+  },
+  {
+   "name": "empty-tester",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "tester",
+   "lang": null
+  },
+  {
+   "name": "unicode-None",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "na\u00efve = 1;\n\u540d\u524d = \"\u5024\";\ndiscount = 99;",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": null,
+   "lang": null
+  },
+  {
+   "name": "unicode-developer",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "na\u00efve = 1;\n\u540d\u524d = \"\u5024\";\ndiscount = 99;",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "developer",
+   "lang": null
+  },
+  {
+   "name": "unicode-tester",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "na\u00efve = 1;\n\u540d\u524d = \"\u5024\";\ndiscount = 99;",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "tester",
+   "lang": null
+  },
+  {
+   "name": "script-None",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "script",
+    "objectType": "bml_function",
+    "text": "document.write(\"<b>x</b>\");\nvar y = document.write ( 1 );\nconsole.log(\"http://cdn.example.com/x.js\");",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": null,
+   "lang": null
+  },
+  {
+   "name": "script-developer",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "script",
+    "objectType": "bml_function",
+    "text": "document.write(\"<b>x</b>\");\nvar y = document.write ( 1 );\nconsole.log(\"http://cdn.example.com/x.js\");",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "developer",
+   "lang": null
+  },
+  {
+   "name": "script-tester",
+   "packs": [
+    "baseline",
+    "customer",
+    "project"
+   ],
+   "target": {
+    "kind": "script",
+    "objectType": "bml_function",
+    "text": "document.write(\"<b>x</b>\");\nvar y = document.write ( 1 );\nconsole.log(\"http://cdn.example.com/x.js\");",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor",
+    "envType": "TEST"
+   },
+   "role": "tester",
+   "lang": null
+  },
+  {
+   "name": "page-transaction",
+   "packs": [
+    "baseline",
+    "customer"
+   ],
+   "target": {
+    "kind": "page",
+    "objectType": "transaction"
+   },
+   "ctx": {
+    "pageType": "transaction"
+   },
+   "role": "tester",
+   "lang": null
+  }
+ ]
+}

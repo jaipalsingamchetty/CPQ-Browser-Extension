@@ -1,0 +1,29 @@
+# Customer policy pack - added by an administrator, no code change.
+layer: customer
+version: "2"
+name: Pricing guardrails
+thresholds:
+  max_discount_pct: 30
+  bml_max_lines: 200
+rules:
+  - id: CUS-PRC-014
+    family: Pricing
+    title: No hard-coded discount above the approval limit
+    severity: High
+    enforcement: gate
+    evaluation: Auto
+    applies_to: { kinds: [bml] }
+    detector:
+      type: ast_query
+      node: numeric_literal
+      assign_to_regex: discount
+      gt: { threshold_ref: max_discount_pct }
+    thresholds: {}
+    message: "Discount above {max_discount_pct}% is hard-coded: {detail}."
+    why: Bypasses the approval chain and the price-governance policy.
+    fix: Read the limit from the Discount_Limits Data Table and route to approval.
+    messages:
+      de:
+        message: "Rabatt über {max_discount_pct}% ist fest codiert: {detail}."
+    personas: [developer, tester]
+    status: active

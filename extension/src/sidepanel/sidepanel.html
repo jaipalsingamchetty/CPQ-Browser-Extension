@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CPQ 360 Assist</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header>
+    <div class="top">
+      <span id="env" class="env">…</span>
+      <span id="gate" class="gate" hidden></span>
+      <button id="btnRefresh" class="icon" title="Refresh" aria-label="Refresh">⟳</button>
+      <button id="btnSettings" class="icon" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+    <h1 id="objName">CPQ 360 Assist</h1>
+    <div id="objMeta" class="meta"></div>
+    <div id="dataMeta" class="meta"></div>
+    <div id="banner" class="banner" hidden role="status"></div>
+  </header>
+  <nav id="tabs" role="tablist" aria-label="Panels"></nav>
+  <main>
+    <section id="p-findings" class="panel" role="tabpanel" hidden></section>
+    <section id="p-guidelines" class="panel" role="tabpanel" hidden></section>
+    <section id="p-impact" class="panel" role="tabpanel" hidden></section>
+    <section id="p-evidence" class="panel" role="tabpanel" hidden></section>
+    <section id="p-defect" class="panel" role="tabpanel" hidden></section>
+    <section id="p-rules" class="panel" role="tabpanel" hidden></section>
+  </main>
+  <footer>
+    <button id="btnHelp" class="link" aria-expanded="false">How to read this panel</button>
+    <div id="help" class="help" hidden></div>
+  </footer>
+  <script src="../lib/dom.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CPQ 360 · Rules &amp; catalogues</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <header>
+    <b>CPQ 360 · Rules &amp; catalogues</b>
+    <span id="who" class="muted"></span>
+    <span class="grow"></span>
+    <input id="key" type="password" placeholder="Admin API key" autocomplete="off">
+    <button id="btnKey">Sign in</button>
+  </header>
+  <main>
+    <nav id="nav">
+      <button data-v="packs" class="on">Rule packs</button>
+      <button data-v="evidence">Evidence approvals</button>
+      <button data-v="defects">Defects</button>
+      <button data-v="audit">Audit log</button>
+    </nav>
+
+    <section id="v-packs">
+      <div class="layers" id="layers"></div>
+      <div class="cols">
+        <div>
+          <h2>Edit <span id="layerName">customer</span> pack</h2>
+          <p class="muted small">Rules are data: add or change rules here, validate, dry-run, then get approval. The extension picks up a published pack within 15 minutes. Use JSON or YAML.</p>
+          <div class="row">
+            <select id="fmt"><option value="yaml">YAML</option><option value="json">JSON</option></select>
+            <button id="btnLoadActive">Load active</button>
+            <button id="btnLoadDraft">Load draft</button>
+          </div>
+          <textarea id="editor" spellcheck="false"></textarea>
+          <div class="row">
+            <button id="btnValidate" class="primary">1 · Save draft and validate</button>
+            <button id="btnDry">2 · Dry run</button>
+            <label class="small"><input id="pilot" type="checkbox"> Pilot users only:</label>
+            <input id="pilotUsers" type="text" placeholder="user1, user2" class="small-in">
+            <button id="btnApprove">3 · Approve and publish</button>
+          </div>
+          <details>
+            <summary>Dry-run samples (optional; default: assets with source text in the loaded export)</summary>
+            <textarea id="samples" class="short" spellcheck="false" placeholder='[{"objectName":"calcDiscount","kind":"bml","text":"discount = 45;"}]'></textarea>
+          </details>
+        </div>
+        <div>
+          <h2>Result</h2>
+          <div id="out" class="out"></div>
+          <h2>Versions</h2>
+          <div id="versions"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="v-evidence" hidden><h2>Evidence waiting for approval</h2><div id="evList"></div></section>
+    <section id="v-defects" hidden>
+      <h2>Defects</h2>
+      <p><a href="#" id="csvJira">Download queued Jira CSV</a> · <a href="#" id="csvAdo">Download queued Azure DevOps CSV</a></p>
+      <div id="dfList"></div>
+    </section>
+    <section id="v-audit" hidden><h2>Audit log</h2><div id="auditList"></div></section>
+  </main>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

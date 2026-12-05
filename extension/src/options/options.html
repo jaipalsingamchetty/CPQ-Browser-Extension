@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CPQ 360 Assist · Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1>CPQ 360 Assist settings</h1>
+    <p class="lead">Connect to your CPQ 360 server to get your organisation's rules, findings and evidence workflow. The extension only reads Oracle CPQ; it never changes configuration or quotes.</p>
+    <div id="managedNote" class="note" hidden>Some settings are managed by your organisation and cannot be changed here.</div>
+
+    <section>
+      <h2>CPQ 360 server</h2>
+      <label for="serverUrl">Server URL</label>
+      <input id="serverUrl" type="text" placeholder="https://cpq360.example.com" autocomplete="off">
+      <label for="apiKey">API key</label>
+      <input id="apiKey" type="password" placeholder="Issued in CPQ 360 › Administration › API keys" autocomplete="off">
+      <label class="inline"><input id="rememberKey" type="checkbox"> Remember the key on this device (otherwise you sign in again after restarting the browser)</label>
+      <div class="actions">
+        <button id="btnSave" class="primary">Save and connect</button>
+        <button id="btnTest">Test connection</button>
+        <button id="btnSignOut">Sign out</button>
+      </div>
+      <div id="connOut" class="out" role="status"></div>
+    </section>
+
+    <section>
+      <h2>Oracle CPQ sites</h2>
+      <p class="muted">Register each site so the extension shows the right environment banner. Recording is off on PROD and on unregistered sites. Use * for one name part, for example <code>acme-*.bigmachines.com</code>.</p>
+      <table id="envTable">
+        <thead><tr><th>Host</th><th>Label</th><th>Type</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="actions"><button id="btnAddEnv">Add site</button><button id="btnSaveEnv" class="primary">Save sites</button></div>
+      <div id="envOut" class="out" role="status"></div>
+    </section>
+
+    <section id="secRole">
+      <h2>Role when not connected</h2>
+      <p class="muted">When connected, your role comes from CPQ 360.</p>
+      <select id="role">
+        <option value="developer">Developer</option>
+        <option value="tester">Tester</option>
+        <option value="analyst">Business analyst</option>
+        <option value="sales">Sales user</option>
+        <option value="admin">Administrator</option>
+      </select>
+    </section>
+
+    <section id="secOffline">
+      <h2>Offline mode</h2>
+      <p class="muted">For clients that do not allow a server connection: load the CPQ 360 JSON export of an assessment run. Findings, guideline results, dependencies and any rule packs in it are kept on this device only.</p>
+      <input id="offlineFile" type="file" accept="application/json,.json">
+      <div class="actions"><button id="btnClearOffline">Remove offline data</button></div>
+      <div id="offOut" class="out" role="status"></div>
+    </section>
+
+    <section>
+      <h2>Rules in use</h2>
+      <div id="rulesOut" class="out"></div>
+      <div class="actions"><button id="btnRefresh">Refresh rules now</button></div>
+    </section>
+
+    <section>
+      <h2>Privacy</h2>
+      <label class="inline"><input id="telemetry" type="checkbox"> Send anonymous usage counts (panels opened, checks run) to my organisation's CPQ 360 server only</label>
+      <p class="muted small">No data is sent to the extension vendor or any third party. Data goes only between your browser, your Oracle CPQ site and your organisation's CPQ 360 server.</p>
+    </section>
+    <p class="muted small" id="ver"></p>
+  </main>
+  <script src="../lib/dom.js"></script>
+  <script src="../lib/settings.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+{
+ "run": {
+  "id": "RUN-2026-11-28-01",
+  "date": "2026-11-28T10:15:00Z",
+  "project": "Acme CPQ",
+  "tenant": "acme"
+ },
+ "findings": [
+  {
+   "id": "F-0012",
+   "title": "Data Table query inside a loop",
+   "severity": "High",
+   "category": "Performance",
+   "object": {
+    "type": "bml_function",
+    "name": "calcDiscount"
+   },
+   "line": 4,
+   "guidelines": [
+    "PRF-002"
+   ],
+   "recommendation": "Query once before the loop and index by region."
+  },
+  {
+   "id": "F-0031",
+   "title": "Hard-coded discount above policy",
+   "severity": "Medium",
+   "category": "Pricing",
+   "object_type": "bml_function",
+   "object_name": "calcDiscount",
+   "line": 6,
+   "guideline_ids": [
+    "CUS-PRC-014"
+   ]
+  },
+  {
+   "id": "F-0040",
+   "title": "Unused hidden attribute",
+   "severity": "Low",
+   "category": "Commerce",
+   "object": {
+    "type": "attribute",
+    "name": "legacyFlag_t"
+   }
+  }
+ ],
+ "guidelines": [
+  {
+   "rule_id": "PRF-002",
+   "title": "No Data Table queries in loops",
+   "status": "FAIL",
+   "severity": "High",
+   "object": {
+    "type": "bml_function",
+    "name": "calcDiscount"
+   }
+  },
+  {
+   "rule_id": "APR-001",
+   "title": "Approval routing proven by scenario",
+   "status": "NOT_TESTED",
+   "severity": "High",
+   "object": {
+    "type": "bml_function",
+    "name": "calcDiscount"
+   }
+  }
+ ],
+ "dependencies": [
+  {
+   "from": "pricingRule_Main",
+   "from_type": "commerce_rule",
+   "to": "calcDiscount",
+   "relation": "calls"
+  },
+  {
+   "from": "quoteDoc_Template",
+   "from_type": "document",
+   "to": "calcDiscount",
+   "relation": "merges"
+  },
+  {
+   "from": "calcDiscount",
+   "to": "Discount_Limits",
+   "to_type": "data_table",
+   "relation": "queries"
+  }
+ ],
+ "performance": [
+  {
+   "object": {
+    "type": "bml_function",
+    "name": "calcDiscount"
+   },
+   "p50": 900,
+   "p95": 4100,
+   "p99": 6900,
+   "ms_per_line": 41,
+   "root_cause_line": 4
+  }
+ ],
+ "assets": [
+  {
+   "type": "bml_function",
+   "name": "calcDiscount",
+   "kind": "bml",
+   "source": "// calcDiscount\ndiscount = 0;\nfor line in line_process {\n  limits = bmql(\"select pct from Discount_Limits where region = $region\");\n  if (line.qty > 100 and region == \"EMEA\") {\n    discount = 35;\n  }\n}\nreturn discount;"
+  },
+  {
+   "type": "bml_function",
+   "name": "formatAddress",
+   "kind": "bml",
+   "source": "out = name + \", \" + city;\nreturn out;"
+  }
+ ],
+ "gate": {
+  "decision": "GO WITH CONDITIONS",
+  "date": "2026-11-28"
+ }
+}
