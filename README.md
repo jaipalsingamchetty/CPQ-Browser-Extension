@@ -37,7 +37,17 @@ See `docs/rule-authoring.md`.
 
 **Guardrails are data.** Every rule names one of ten built-in detector types (`pattern`, `ast_query`, `metric`, `metadata`, `dependency`, `dom`, `composite`, `scenario`, `manual`, `assessment`) and fills in parameters. Admins add or change rules in CPQ 360 (draft → validate → dry run → four-eyes approval → publish, optionally to pilot users) and every extension picks them up within 15 minutes. No code change, build or store release. Only a new detector *type* needs code.
 
-## Quick start (local, 5 minutes)
+## Fastest start: no server
+
+`python3 tools/build.py --catalogue <CPQ360>/config/cpq_guidelines.md` builds `dist/cpq360-assist-extension-<version>-with-guidelines.zip` with all 233 guidelines built in:
+
+1. Unzip it.
+2. In `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and select the `CPQ360-Assist-<version>` folder (the one that contains `manifest.json`).
+3. Open an Oracle CPQ page.
+
+Live checks, the Rules tab and evidence download all work without a server. Connect a server for assessment findings, evidence approval and defects. The catalogue is customer content: the generated `extension/config/catalogue-baseline.json` is git-ignored, so never commit it.
+
+## Quick start with the reference server (local, 5 minutes)
 
 ```bash
 # 1. Reference server

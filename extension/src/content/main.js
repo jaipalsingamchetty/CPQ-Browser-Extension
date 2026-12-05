@@ -115,7 +115,7 @@
   function render(note) {
     if (!lastLint) return;
     CPQ360UI.setDock({
-      source: cfg.source === 'server' ? 'server rules' : cfg.source === 'offline' ? 'offline export' : 'starter rules',
+      source: cfg.source === 'server' ? 'server rules' : cfg.source === 'offline' ? 'offline export' : /^catalogue-/.test(cfg.effective.versions.baseline || '') ? 'built-in guidelines' : 'starter rules',
       counters: lastLint.counters, results: lastLint.results, summary: lastLint.summary,
       canServerCheck: cfg.source === 'server', busy: serverBusy,
       note: note || (lastLint.origin === 'server' ? 'Server check · ' + new Date(lastLint.at).toLocaleTimeString() : 'Live · ' + lastLint.ms + ' ms')

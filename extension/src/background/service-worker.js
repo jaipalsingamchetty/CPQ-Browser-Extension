@@ -127,12 +127,18 @@ async function offlineOrStarter(s) {
   var selectors = await bundled('starter-selectors.json');
   if (off && s.allowOffline !== false) {
     return {
-      source: 'offline', packs: off.packs && off.packs.length ? off.packs : [await bundled('starter-baseline.json')],
+      source: 'offline', packs: off.packs && off.packs.length ? off.packs : [await builtInBaseline()],
       selectors: off.selectors || selectors, panels: null, policy: {}, environments: [], user: null,
       server: null, fetchedAt: Date.now(), offlineMeta: { run: off.run || null, loadedAt: off.loadedAt, fileName: off.fileName }
     };
   }
-  return { source: 'starter', packs: [await bundled('starter-baseline.json')], selectors: selectors, panels: null, policy: {}, environments: [], user: null, server: null, fetchedAt: Date.now() };
+  return { source: 'starter', packs: [await builtInBaseline()], selectors: selectors, panels: null, policy: {}, environments: [], user: null, server: null, fetchedAt: Date.now() };
+}
+
+/** The guideline catalogue built into this package (tools/build.py --catalogue), else the illustrative starter pack. */
+async function builtInBaseline() {
+  try { return await bundled('catalogue-baseline.json'); }
+  catch (e) { return bundled('starter-baseline.json'); }
 }
 
 function checkCompat(v) {

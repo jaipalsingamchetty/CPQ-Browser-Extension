@@ -80,7 +80,8 @@
     envEl.style.background = env ? env.color : '#475569';
     $('objName').textContent = c && c.objectName ? c.objectName : (c ? c.label : 'Open an Oracle CPQ page');
     $('objMeta').textContent = c ? [c.label, c.objectType, c.ui !== 'unknown' ? c.ui + ' UI' : null].filter(Boolean).join(' · ') : '';
-    var src = cfg ? (cfg.source === 'server' ? 'CPQ 360 ' + (cfg.server && cfg.server.version ? cfg.server.version : '') : cfg.source === 'offline' ? 'Offline export' : 'Starter rules (not connected)') : '';
+    var builtIn = cfg && /^catalogue-/.test(cfg.effective.versions.baseline || '');
+    var src = cfg ? (cfg.source === 'server' ? 'CPQ 360 ' + (cfg.server && cfg.server.version ? cfg.server.version : '') : cfg.source === 'offline' ? 'Offline export' : builtIn ? 'Built-in guidelines' : 'Starter rules (not connected)') : '';
     var versions = cfg ? Object.keys(cfg.effective.versions).map(function (k) { return k + ' ' + cfg.effective.versions[k]; }).join(', ') : '';
     var run = state.data && state.data.run;
     var age = run && run.date ? Math.floor((Date.now() - Date.parse(run.date)) / 864e5) : null;

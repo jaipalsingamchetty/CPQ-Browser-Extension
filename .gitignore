@@ -4,3 +4,5 @@ server/data/
 __pycache__/
 *.pyc
 node_modules/
+# customer guideline catalogue built into the package (tools/build.py --catalogue); never commit
+extension/config/catalogue-baseline.json
