@@ -64,7 +64,7 @@
       }
       if (m.selector && !first(doc, [m.selector])) continue;
       return {
-        recognised: true, pageType: p.id.replace(/_any$/, ''), label: p.label || p.id, objectType: p.objectType || null,
+        recognised: true, pageType: p.id.replace(/_any$/, ''), label: p.label || p.id, objectType: p.objectType || null, kind: p.kind || (hasEditor ? 'bml' : null),
         objectName: nameFor(p, loc, doc), ui: detectUi(doc, pack), editor: hasEditor ? { kind: editorInfo.kind, count: editorInfo.count } : null,
         host: loc.hostname, path: loc.pathname, selectorPack: pack.version || null
       };

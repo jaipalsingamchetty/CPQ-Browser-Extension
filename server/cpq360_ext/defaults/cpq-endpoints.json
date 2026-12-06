@@ -1,0 +1,38 @@
+{
+  "version": "1.0",
+  "note": "Oracle CPQ REST paths used by the developer workbench (source: Oracle CPQ REST API guide, v19). Edit for sites with a custom commerce process, other variable names or an older API version: no code change. Calls run in the developer's own CPQ session; they only read, except the BML debug call, which runs a function in debug mode on non-PROD sites.",
+  "apiVersion": "v19",
+  "commerce": {
+    "stage": "Documents",
+    "processVarName": "oraclecpqo",
+    "mainDocVarName": "Transaction",
+    "lineDocVarName": "transactionLine",
+    "quoteNumberField": "transactionID_t",
+    "summaryFields": ["transactionID_t", "transactionName_t", "status_t", "customerName_t", "totalOneTimeNetAmount_t", "approvalStatus_t", "owner_t", "lastUpdatedDate_t"],
+    "processSetupVarName": "oraclecpqo"
+  },
+  "paths": {
+    "bmlGlobalSearch": "/rest/{v}/bml/scripts",
+    "libraryFunctions": "/rest/{v}/bml/library/functions",
+    "libraryFunction": "/rest/{v}/bml/library/functions/{name}",
+    "libraryFolders": "/rest/{v}/bml/library/folders",
+    "bmlDebug": "/rest/{v}/bml/library/functions/actions/debug",
+    "commonFunctions": "/rest/{v}/bml/common/functions",
+    "dataTables": "/rest/{v}/datatables",
+    "dataTableFields": "/rest/{v}/datatables/{table}/fields",
+    "dataTableRows": "/rest/{v}/adminCustom{Table}",
+    "transactions": "/rest/{v}/commerce{Stage}{Process}{MainDoc}",
+    "transaction": "/rest/{v}/commerce{Stage}{Process}{MainDoc}/{id}",
+    "transactionLines": "/rest/{v}/commerce{Stage}{Process}{MainDoc}/{id}/{lineDoc}",
+    "integrationVendors": "/rest/{v}/integrationVendors",
+    "commerceIntegrations": "/rest/{v}/commerceProcessSetups/{processSetup}/integrations",
+    "commerceDocuments": "/rest/{v}/commerceProcesses/{processSetup}/documents",
+    "parts": "/rest/{v}/parts",
+    "users": "/rest/{v}/users"
+  },
+  "ui": {
+    "transaction": ["/commerce/transaction/{id}", "/commerce/buyside/document.jsp?formaction=performAction&bs_id={id}"],
+    "libraryFunctionReferences": "{referencesUrl}"
+  },
+  "limits": { "pageSize": 200, "maxRows": 2000, "searchResults": 300 }
+}

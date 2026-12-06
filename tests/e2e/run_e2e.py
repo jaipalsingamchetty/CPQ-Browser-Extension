@@ -42,10 +42,9 @@ class SiteHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def start_site():
-    h = functools.partial(SiteHandler, directory=str(ROOT / "tests/e2e/site"))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", SITE_PORT), h)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return httpd
+    sys.path.insert(0, str(ROOT / "tests/e2e"))
+    import mock_cpq
+    return mock_cpq.start(SITE_PORT)
 
 
 def build_test_extension(dst: Path):

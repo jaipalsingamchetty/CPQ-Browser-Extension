@@ -1,59 +1,208 @@
 {
-  "version": "starter-1.0",
+  "version": "starter-1.1",
   "note": "Starter page-recognition rules. Oracle CPQ markup differs by release and site, so validate these against each client site and publish the corrected pack from CPQ 360 (Administration > Rules & catalogues > Selector packs). The extension never needs a new release for selector changes.",
   "ui": {
-    "redwood": ["oj-sp-core-page", "oj-sp-foldout-layout", "[class*='oj-sp-']", "oj-c-input-text"],
-    "legacy": ["#bm-header", "#adminHeader", "form[name='bmDocForm']", ".bm-page"]
+    "redwood": [
+      "oj-sp-core-page",
+      "oj-sp-foldout-layout",
+      "[class*='oj-sp-']",
+      "oj-c-input-text"
+    ],
+    "legacy": [
+      "#bm-header",
+      "#adminHeader",
+      "form[name='bmDocForm']",
+      ".bm-page"
+    ]
   },
   "pages": [
+    {
+      "id": "ui_script",
+      "label": "UI customisation",
+      "objectType": "ui_customization",
+      "kind": "script",
+      "match": {
+        "url": "/admin/.*(header|footer|javascript|stylesheet|custom_?js|custom_?css|ui_?custom)",
+        "needsEditor": true
+      },
+      "name": {
+        "selectors": [
+          "#variableName",
+          "input[name='name']",
+          "h1"
+        ],
+        "urlParams": [
+          "name",
+          "id"
+        ]
+      }
+    },
+    {
+      "id": "document_template",
+      "label": "Document or XSL template",
+      "objectType": "document_template",
+      "kind": "template",
+      "match": {
+        "url": "/admin/.*(xsl|xslt|doc_?designer|document_?engine|email_?template|template)",
+        "needsEditor": true
+      },
+      "name": {
+        "selectors": [
+          "#templateName",
+          "input[name='name']",
+          "h1"
+        ],
+        "urlParams": [
+          "name",
+          "id"
+        ]
+      }
+    },
     {
       "id": "bml_editor",
       "label": "BML editor",
       "objectType": "bml_function",
-      "match": { "url": "/(admin|spring)/.*(bml|function|util|librar|rule|script|bm/lib)", "needsEditor": true },
-      "name": { "selectors": ["#variableName", "input[name='variableName']", "input[name='name']", "#functionName", ".bm-title", "h1"], "urlParams": ["variableName", "name", "id"] }
+      "match": {
+        "url": "/(admin|spring)/.*(bml|function|util|librar|rule|script|bm/lib)",
+        "needsEditor": true
+      },
+      "name": {
+        "selectors": [
+          "#variableName",
+          "input[name='variableName']",
+          "input[name='name']",
+          "#functionName",
+          ".bm-title",
+          "h1"
+        ],
+        "urlParams": [
+          "variableName",
+          "name",
+          "id"
+        ]
+      },
+      "kind": "bml"
     },
     {
       "id": "bml_editor_any",
       "label": "Code editor",
       "objectType": "bml_function",
-      "match": { "needsEditor": true },
-      "name": { "selectors": ["#variableName", "input[name='variableName']", "h1"], "urlParams": ["variableName", "id"] }
+      "match": {
+        "needsEditor": true
+      },
+      "name": {
+        "selectors": [
+          "#variableName",
+          "input[name='variableName']",
+          "h1"
+        ],
+        "urlParams": [
+          "variableName",
+          "id"
+        ]
+      },
+      "kind": "bml"
     },
     {
       "id": "transaction",
       "label": "Transaction",
       "objectType": "transaction",
-      "match": { "url": "/commerce/(buyside/document|transaction|document)" },
-      "name": { "selectors": ["[name='transactionID_t']", "#transactionID_t", "[data-attr='transactionID_t']"], "urlParams": ["bs_id", "id"] }
+      "match": {
+        "url": "/commerce/(buyside/document|transaction|document)"
+      },
+      "name": {
+        "selectors": [
+          "[name='transactionID_t']",
+          "#transactionID_t",
+          "[data-attr='transactionID_t']"
+        ],
+        "urlParams": [
+          "bs_id",
+          "id"
+        ]
+      }
     },
     {
       "id": "configuration",
       "label": "Configuration",
       "objectType": "configuration",
-      "match": { "url": "/(configurator|commerce/buyside/config|config)\\b" },
-      "name": { "selectors": ["#model-name", ".model-name", "h1"], "urlParams": ["model", "segment", "productLine"] }
+      "match": {
+        "url": "/(configurator|commerce/buyside/config|config)\\b"
+      },
+      "name": {
+        "selectors": [
+          "#model-name",
+          ".model-name",
+          "h1"
+        ],
+        "urlParams": [
+          "model",
+          "segment",
+          "productLine"
+        ]
+      }
     },
     {
       "id": "admin",
       "label": "Admin page",
       "objectType": "admin_page",
-      "match": { "url": "/admin/" },
-      "name": { "selectors": ["h1", ".bm-title", "title"], "urlParams": [] }
+      "match": {
+        "url": "/admin/"
+      },
+      "name": {
+        "selectors": [
+          "h1",
+          ".bm-title",
+          "title"
+        ],
+        "urlParams": []
+      }
     }
   ],
   "selectors": {
-    "quote_total": ["[name='totalOneTimeNetAmount_t']", "#totalOneTimeNetAmount_t", "[data-attr='totalOneTimeNetAmount_t']", ".quote-total"],
-    "quote_lines": ["table.line-item-grid tbody tr", "[data-line-item]", ".line-item-row"],
-    "approval_status": ["[name='approvalStatus_t']", "#approvalStatus_t", "[data-attr='approvalStatus_t']", ".approval-status"],
-    "quote_status": ["[name='status_t']", "#status_t", "[data-attr='status_t']"],
-    "submit_for_approval": ["button[name='submit']", "#submit_for_approval", "[data-action='submit']"]
+    "quote_total": [
+      "[name='totalOneTimeNetAmount_t']",
+      "#totalOneTimeNetAmount_t",
+      "[data-attr='totalOneTimeNetAmount_t']",
+      ".quote-total"
+    ],
+    "quote_lines": [
+      "table.line-item-grid tbody tr",
+      "[data-line-item]",
+      ".line-item-row"
+    ],
+    "approval_status": [
+      "[name='approvalStatus_t']",
+      "#approvalStatus_t",
+      "[data-attr='approvalStatus_t']",
+      ".approval-status"
+    ],
+    "quote_status": [
+      "[name='status_t']",
+      "#status_t",
+      "[data-attr='status_t']"
+    ],
+    "submit_for_approval": [
+      "button[name='submit']",
+      "#submit_for_approval",
+      "[data-action='submit']"
+    ]
   },
   "editors": {
-    "textarea": ["textarea[name*='bml' i]", "textarea[name*='script' i]", "textarea[id*='bml' i]", "textarea.code", "textarea[name='functionBody']"]
+    "textarea": [
+      "textarea[name*='bml' i]",
+      "textarea[name*='script' i]",
+      "textarea[id*='bml' i]",
+      "textarea.code",
+      "textarea[name='functionBody']"
+    ]
   },
   "mask": {
     "nameRegex": "(pass(word)?|pwd|secret|token|card|cvv|cvc|iban|account|acct|ssn|tax_?id|email|phone|mobile)",
-    "inputTypes": ["password", "email", "tel"]
+    "inputTypes": [
+      "password",
+      "email",
+      "tel"
+    ]
   }
 }

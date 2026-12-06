@@ -188,6 +188,82 @@
      "operator": "gt",
      "threshold_ref": "bml_max_nesting"
     }
+   },
+   {
+    "id": "PRJ-CODE-001",
+    "title": "code only",
+    "severity": "Low",
+    "message": "Found {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "pattern",
+     "regex": "https?://\\S+|discount",
+     "flags": "i",
+     "code_only": true
+    }
+   },
+   {
+    "id": "PRJ-CODE-002",
+    "title": "raw",
+    "severity": "Low",
+    "message": "Found {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "pattern",
+     "regex": "https?://\\S+",
+     "flags": "i"
+    }
+   },
+   {
+    "id": "PRJ-ASM-001",
+    "title": "assessment",
+    "severity": "Medium",
+    "message": "Decided by CPQ 360",
+    "fix": "x",
+    "detector": {
+     "type": "assessment",
+     "evidence_needed": "metadata"
+    }
+   },
+   {
+    "id": "PRJ-HYB-001",
+    "title": "hybrid no hit",
+    "severity": "Low",
+    "evaluation": "Hybrid",
+    "message": "m {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "pattern",
+     "regex": "zzz_never"
+    }
+   },
+   {
+    "id": "PRJ-NOT-002",
+    "title": "all + not",
+    "severity": "Low",
+    "evaluation": "Hybrid",
+    "message": "m {detail}",
+    "fix": "x",
+    "detector": {
+     "type": "composite",
+     "all": [
+      {
+       "type": "ast_query",
+       "node": "call",
+       "name_in": [
+        "print"
+       ]
+      },
+      {
+       "type": "composite",
+       "not": {
+        "type": "pattern",
+        "regex": "isnumber",
+        "code_only": true
+       }
+      }
+     ]
+    }
    }
   ],
   "overrides": [
@@ -651,6 +727,76 @@
    "target": {
     "kind": "page",
     "objectType": "transaction"
+   },
+   "ctx": {
+    "pageType": "transaction"
+   },
+   "role": "tester",
+   "lang": null
+  },
+  {
+   "name": "catalogue-bml",
+   "packs": [
+    "catalogue",
+    "project"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "bml_function",
+    "text": "for a in b {\n  r = bmql(\"select x from T where y = \" + a);\n  for c in d { y = atof(c); v = get(m, \"k\"); }\n}\n// atof isnumber( in comment\ns = \"isnumber(\";\nn = 99999999999;\nraw = \"\u0001\";\n",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor"
+   },
+   "role": null,
+   "lang": null
+  },
+  {
+   "name": "catalogue-bml-txn",
+   "packs": [
+    "catalogue"
+   ],
+   "target": {
+    "kind": "bml",
+    "objectType": "transaction",
+    "text": "for a in b {\n  r = bmql(\"select x from T where y = \" + a);\n  for c in d { y = atof(c); v = get(m, \"k\"); }\n}\n// atof isnumber( in comment\ns = \"isnumber(\";\nn = 99999999999;\nraw = \"\u0001\";\n"
+   },
+   "ctx": {
+    "pageType": "transaction"
+   },
+   "role": "tester",
+   "lang": null
+  },
+  {
+   "name": "catalogue-script",
+   "packs": [
+    "catalogue",
+    "project"
+   ],
+   "target": {
+    "kind": "script",
+    "objectType": "bml_function",
+    "text": "if (a == b) { x = 1; }\nwindow.foo = 1;\nArray.prototype.x = 1;\n// a == b in comment\n$(\".total_t\").hide(); // discount\n",
+    "metrics": {},
+    "metadata": null
+   },
+   "ctx": {
+    "pageType": "bml_editor"
+   },
+   "role": null,
+   "lang": null
+  },
+  {
+   "name": "catalogue-script-txn",
+   "packs": [
+    "catalogue"
+   ],
+   "target": {
+    "kind": "script",
+    "objectType": "transaction",
+    "text": "if (a == b) { x = 1; }\nwindow.foo = 1;\nArray.prototype.x = 1;\n// a == b in comment\n$(\".total_t\").hide(); // discount\n"
    },
    "ctx": {
     "pageType": "transaction"

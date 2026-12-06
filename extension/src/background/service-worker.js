@@ -127,12 +127,18 @@ async function offlineOrStarter(s) {
   var selectors = await bundled('starter-selectors.json');
   if (off && s.allowOffline !== false) {
     return {
-      source: 'offline', packs: off.packs && off.packs.length ? off.packs : [await bundled('starter-baseline.json')],
+      source: 'offline', packs: off.packs && off.packs.length ? off.packs : [await builtInBaseline()],
       selectors: off.selectors || selectors, panels: null, policy: {}, environments: [], user: null,
       server: null, fetchedAt: Date.now(), offlineMeta: { run: off.run || null, loadedAt: off.loadedAt, fileName: off.fileName }
     };
   }
-  return { source: 'starter', packs: [await bundled('starter-baseline.json')], selectors: selectors, panels: null, policy: {}, environments: [], user: null, server: null, fetchedAt: Date.now() };
+  return { source: 'starter', packs: [await builtInBaseline()], selectors: selectors, panels: null, policy: {}, environments: [], user: null, server: null, fetchedAt: Date.now() };
+}
+
+/** The guideline catalogue built into this package (tools/build.py --catalogue), else the illustrative starter pack. */
+async function builtInBaseline() {
+  try { return await bundled('catalogue-baseline.json'); }
+  catch (e) { return bundled('starter-baseline.json'); }
 }
 
 function checkCompat(v) {
@@ -381,7 +387,46 @@ var handlers = {
     return { findings: norm.findings.length, guidelines: norm.guidelines.length, assets: norm.assets.length, dependencies: norm.dependencies.length, packs: norm.packs.length, run: norm.run };
   },
   clearOffline: async function () { await chrome.storage.local.remove('offlineExport'); await refreshConfig(true); return { ok: true }; },
-  signOut: async function () { await CPQ360Settings.signOut(); await refreshConfig(true); return { ok: true }; }
+  signOut: async function () { await CPQ360Settings.signOut(); await refreshConfig(true); return { ok: true }; },
+
+  // ---------------------------------------------------------------- developer workbench
+  'workbench:open': async function (m, sender) {
+    var id = 'wb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var tabId = (sender.tab && sender.tab.id) || m.tabId || null;
+    var entry = {};
+    entry['wbs:' + id] = { text: typeof m.text === 'string' ? m.text : null, context: m.context || null, tabId: tabId, at: Date.now(), name: m.name || null };
+    await chrome.storage.session.set(entry);
+    var url = chrome.runtime.getURL('src/workbench/workbench.html') + '?s=' + id + (tabId ? '&tab=' + tabId : '') + (m.view ? '&view=' + encodeURIComponent(m.view) : '');
+    var opener = sender.tab ? { openerTabId: sender.tab.id, index: sender.tab.index + 1, windowId: sender.tab.windowId } : {};
+    var t = await chrome.tabs.create(Object.assign({ url: url }, opener));
+    return { tabId: t.id };
+  },
+  'workbench:session': async function (m) {
+    var k = 'wbs:' + m.id;
+    return (await chrome.storage.session.get(k))[k] || null;
+  },
+  'cpq:tabs': async function () {
+    var patterns = [];
+    chrome.runtime.getManifest().content_scripts.forEach(function (cs) { patterns = patterns.concat(cs.matches); });
+    var tabs = await chrome.tabs.query({ url: patterns });
+    var s = await CPQ360Settings.load();
+    var cfg = (await chrome.storage.local.get('cfgCache')).cfgCache || {};
+    var envs = (s.environments || []).concat(cfg.environments || []);
+    var out = [];
+    for (var i = 0; i < tabs.length; i++) {
+      var st = await getTab(tabs[i].id);
+      out.push({ id: tabs[i].id, title: tabs[i].title, url: tabs[i].url, env: CPQ360Settings.envFor(tabs[i].url, envs), context: st && st.context || null });
+    }
+    return out;
+  },
+  'cpq:fetch': async function (m) {
+    if (!m.tabId) throw apiError('no_tab', 'Pick an open Oracle CPQ tab to run this against.');
+    var r = await chrome.tabs.sendMessage(m.tabId, { type: 'cpq:fetch', req: m.req });
+    if (!r) throw apiError('no_tab', 'The CPQ tab did not answer. Reload it and retry.');
+    return r;
+  },
+  'editor:get': async function (m) { return chrome.tabs.sendMessage(m.tabId, { type: 'editor:get' }); },
+  'editor:set': async function (m) { return chrome.tabs.sendMessage(m.tabId, { type: 'editor:set', text: m.text }); }
 };
 
 /** Accepts the CPQ 360 JSON export and close variants; see docs/export-format.md. */

@@ -1,0 +1,397 @@
+{
+ "layer": "baseline",
+ "version": "catalogue-0.9",
+ "name": "Oracle CPQ assessment guidelines v0.9",
+ "description": "Imported from the CPQ 360 guideline catalogue (review date 1 December 2026) with detector mapping 1.0. 5 rules run live in the browser; the rest are decided by the CPQ 360 assessment run, recorded scenarios or reviewer records.",
+ "thresholds": {
+  "bml_max_lines": 250,
+  "bml_max_complexity": 15,
+  "bml_max_nesting": 4,
+  "ops_p95_budget_ms": 4000,
+  "bml_size_review_chars": 16000
+ },
+ "rules": [
+  {
+   "id": "POL-BML-001",
+   "family": "Customer policy",
+   "title": "Function longer than the review trigger",
+   "severity": "Low",
+   "enforcement": "inform",
+   "evaluation": "Auto",
+   "applies_to": {
+    "kinds": [
+     "bml"
+    ]
+   },
+   "detector": {
+    "type": "metric",
+    "metric": "lines",
+    "operator": "gt",
+    "threshold_ref": "bml_max_lines"
+   },
+   "message": "More than {bml_max_lines} lines of code (customer policy review trigger).",
+   "why": "Customer policy, not an Oracle rule: long functions are reviewed for business criticality and execution evidence.",
+   "fix": "Split into library functions with one job each, if the review confirms the need.",
+   "source": "Customer policy review trigger (Tenant policies)"
+  },
+  {
+   "id": "POL-BML-002",
+   "family": "Customer policy",
+   "title": "Complexity above the review trigger",
+   "severity": "Low",
+   "enforcement": "inform",
+   "evaluation": "Auto",
+   "applies_to": {
+    "kinds": [
+     "bml"
+    ]
+   },
+   "detector": {
+    "type": "metric",
+    "metric": "complexity",
+    "operator": "gt",
+    "threshold_ref": "bml_max_complexity"
+   },
+   "message": "Cyclomatic complexity above {bml_max_complexity} (customer policy review trigger).",
+   "why": "Customer policy, not an Oracle rule: each branch is a path to test.",
+   "fix": "Replace branch chains with Data Table lookups or split the logic.",
+   "source": "Customer policy review trigger (Tenant policies)"
+  },
+  {
+   "id": "POL-BML-003",
+   "family": "Customer policy",
+   "title": "Nesting deeper than the review trigger",
+   "severity": "Low",
+   "enforcement": "inform",
+   "evaluation": "Auto",
+   "applies_to": {
+    "kinds": [
+     "bml"
+    ]
+   },
+   "detector": {
+    "type": "metric",
+    "metric": "nesting",
+    "operator": "gt",
+    "threshold_ref": "bml_max_nesting"
+   },
+   "message": "Blocks nested more than {bml_max_nesting} levels (customer policy review trigger).",
+   "why": "Customer policy, not an Oracle rule: deep nesting hides logic errors.",
+   "fix": "Return early or move inner blocks into helper functions.",
+   "source": "Customer policy review trigger (Tenant policies)"
+  },
+  {
+   "id": "BML-001",
+   "family": "BML scripting",
+   "title": "Query repeated in a loop",
+   "severity": "Medium",
+   "why": "Fails when: A table query runs on every pass of a loop.",
+   "fix": "Query once before the loop. See BML-003.",
+   "status": "active",
+   "source": "Example reference",
+   "catalogue": {
+    "method": "Static",
+    "section": "Rule catalog",
+    "fail_when": "A table query runs on every pass of a loop.",
+    "evidence": "Script and loop path.",
+    "sources": [
+     {
+      "label": "Example reference",
+      "url": "https://example.com/bml"
+     }
+    ],
+    "related": [
+     "BML-003"
+    ],
+    "assessment_extension": false
+   },
+   "evaluation": "Auto",
+   "detector": {
+    "type": "ast_query",
+    "node": "call",
+    "name_in": [
+     "bmql"
+    ],
+    "inside": "loop"
+   },
+   "message": "BMQL runs inside a loop: {detail}.",
+   "applies_to": {
+    "kinds": [
+     "bml"
+    ]
+   },
+   "enforcement": "warn"
+  },
+  {
+   "id": "BML-003",
+   "family": "BML scripting",
+   "title": "Nested iteration over large collections",
+   "severity": "Medium",
+   "why": "Fails when: Nested loops breach the runtime budget.",
+   "fix": "Use keyed lookups.",
+   "status": "active",
+   "source": "Assessment extension.",
+   "catalogue": {
+    "method": "Hybrid",
+    "section": "Rule catalog",
+    "fail_when": "Nested loops breach the runtime budget.",
+    "evidence": "Script and timings.",
+    "sources": [],
+    "related": [],
+    "assessment_extension": true
+   },
+   "evaluation": "Hybrid",
+   "detector": {
+    "type": "ast_query",
+    "node": "loop",
+    "depth_gt": 1
+   },
+   "message": "Nested loop ({detail}): confirm collection sizes with a timed large-quote test.",
+   "applies_to": {
+    "kinds": [
+     "bml"
+    ]
+   },
+   "enforcement": "warn"
+  },
+  {
+   "id": "NUM-001",
+   "family": "String-to-number conversion",
+   "title": "Unguarded decimal conversion",
+   "severity": "High",
+   "why": "Fails when: Text is converted to a number without validation.",
+   "fix": "Validate before converting.",
+   "status": "active",
+   "source": "Example reference",
+   "catalogue": {
+    "method": "Hybrid",
+    "section": "Rule catalog",
+    "fail_when": "Text is converted to a number without validation.",
+    "evidence": "Script.",
+    "sources": [
+     {
+      "label": "Example reference",
+      "url": "https://example.com/num"
+     }
+    ],
+    "related": [],
+    "assessment_extension": false
+   },
+   "evaluation": "Hybrid",
+   "detector": {
+    "type": "composite",
+    "all": [
+     {
+      "type": "ast_query",
+      "node": "call",
+      "name_in": [
+       "atof"
+      ]
+     },
+     {
+      "type": "composite",
+      "not": {
+       "type": "pattern",
+       "regex": "\\bisnumber\\s*\\(",
+       "flags": "i",
+       "code_only": true,
+       "targets": [
+        "bml"
+       ]
+      }
+     }
+    ]
+   },
+   "message": "atof() without an isnumber() guard in the function: {detail}",
+   "applies_to": {
+    "kinds": [
+     "bml"
+    ]
+   },
+   "enforcement": "warn"
+  },
+  {
+   "id": "LIM-001",
+   "family": "Application boundaries and limits",
+   "title": "Control characters",
+   "severity": "Critical",
+   "why": "Fails when: Source contains a raw control character.",
+   "fix": "Remove the character.",
+   "status": "active",
+   "source": "Example reference",
+   "catalogue": {
+    "method": "Static",
+    "section": "Rule catalog",
+    "fail_when": "Source contains a raw control character.",
+    "evidence": "Source bytes.",
+    "sources": [
+     {
+      "label": "Example reference",
+      "url": "https://example.com/lim"
+     }
+    ],
+    "related": [],
+    "assessment_extension": false
+   },
+   "evaluation": "Auto",
+   "detector": {
+    "type": "pattern",
+    "regex": "[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]",
+    "targets": [
+     "bml",
+     "script",
+     "template",
+     "html",
+     "css"
+    ]
+   },
+   "message": "Raw control character in deployable source.",
+   "applies_to": {
+    "kinds": [
+     "bml",
+     "script",
+     "template",
+     "html",
+     "css"
+    ]
+   },
+   "enforcement": "gate"
+  },
+  {
+   "id": "APR-001",
+   "family": "Approvals",
+   "title": "Approval routing",
+   "severity": "High",
+   "why": "Fails when: A quote above the limit is not routed to the right approver.",
+   "fix": "Correct the approval rule.",
+   "status": "active",
+   "source": "Example reference",
+   "catalogue": {
+    "method": "Scenario",
+    "section": "Rule catalog",
+    "fail_when": "A quote above the limit is not routed to the right approver.",
+    "evidence": "Non-production quote and approval history.",
+    "sources": [
+     {
+      "label": "Example reference",
+      "url": "https://example.com/apr"
+     }
+    ],
+    "related": [],
+    "assessment_extension": false
+   },
+   "evaluation": "Scenario",
+   "message": "Approval routing.",
+   "detector": {
+    "type": "scenario",
+    "steps": [
+     "Evidence to collect: Non-production quote and approval history."
+    ],
+    "expected": "The fail condition does not occur: A quote above the limit is not routed to the right approver."
+   },
+   "applies_to": {
+    "pages": [
+     "transaction"
+    ]
+   },
+   "enforcement": "gate"
+  },
+  {
+   "id": "REL-004",
+   "family": "Release and migration",
+   "title": "Release record",
+   "severity": "Medium",
+   "why": "Fails when: No reviewer-verified release record exists.",
+   "fix": "Record the release.",
+   "status": "active",
+   "source": "Assessment extension.",
+   "catalogue": {
+    "method": "Manual",
+    "section": "Rule catalog",
+    "fail_when": "No reviewer-verified release record exists.",
+    "evidence": "Release record.",
+    "sources": [],
+    "related": [],
+    "assessment_extension": true
+   },
+   "evaluation": "Manual",
+   "message": "Release record.",
+   "detector": {
+    "type": "manual",
+    "evidence_needed": "Release record."
+   },
+   "enforcement": "gate"
+  },
+  {
+   "id": "DAT-001",
+   "family": "Data Tables",
+   "title": "Data Table indexing",
+   "severity": "Medium",
+   "why": "Fails when: A large table is queried on unindexed columns.",
+   "fix": "Index the queried columns.",
+   "status": "active",
+   "source": "Example reference",
+   "catalogue": {
+    "method": "Hybrid",
+    "section": "Rule catalog",
+    "fail_when": "A large table is queried on unindexed columns.",
+    "evidence": "Table metadata.",
+    "sources": [
+     {
+      "label": "Example reference",
+      "url": "https://example.com/dat"
+     }
+    ],
+    "related": [],
+    "assessment_extension": false
+   },
+   "evaluation": "Hybrid",
+   "message": "Data Table indexing.",
+   "detector": {
+    "type": "assessment",
+    "evidence_needed": "Table metadata."
+   },
+   "enforcement": "inform"
+  },
+  {
+   "id": "UI-011",
+   "family": "UI customisation",
+   "title": "Strict comparisons",
+   "severity": "Low",
+   "why": "Fails when: Script relies on loose equality.",
+   "fix": "Use strict equality.",
+   "status": "active",
+   "source": "Example reference",
+   "catalogue": {
+    "method": "Static",
+    "section": "Rule catalog",
+    "fail_when": "Script relies on loose equality.",
+    "evidence": "Script.",
+    "sources": [
+     {
+      "label": "Example reference",
+      "url": "https://example.com/ui"
+     }
+    ],
+    "related": [],
+    "assessment_extension": false
+   },
+   "evaluation": "Auto",
+   "detector": {
+    "type": "pattern",
+    "regex": "[^=!<>]==[^=]|!=[^=]",
+    "code_only": true,
+    "targets": [
+     "script"
+    ]
+   },
+   "message": "Loose equality comparison: {detail}",
+   "applies_to": {
+    "kinds": [
+     "script"
+    ]
+   },
+   "enforcement": "warn"
+  }
+ ]
+}

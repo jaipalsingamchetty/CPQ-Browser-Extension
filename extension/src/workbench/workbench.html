@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CPQ 360 · Developer workbench</title>
+  <link rel="stylesheet" href="../../vendor/codemirror/codemirror.css">
+  <link rel="stylesheet" href="workbench.css">
+</head>
+<body>
+  <header>
+    <b>CPQ 360 · Developer workbench</b>
+    <label class="tgt">CPQ tab
+      <select id="target" aria-label="Oracle CPQ tab to work against"></select>
+    </label>
+    <span id="env" class="env">no CPQ tab</span>
+    <button id="btnTabs" class="icon" title="Refresh the list of CPQ tabs" aria-label="Refresh CPQ tabs">⟳</button>
+    <span class="grow"></span>
+    <span id="status" class="status" role="status"></span>
+  </header>
+  <nav id="nav" role="tablist">
+    <button data-v="editor" class="on">Editor</button>
+    <button data-v="search">Global search</button>
+    <button data-v="quote">Quote / transaction</button>
+    <button data-v="debug">Debug &amp; test</button>
+    <button data-v="rest">REST explorer</button>
+    <button data-v="snippets">Snippets</button>
+    <button data-v="local">Local editor</button>
+  </nav>
+
+  <!-- ===================================================== Editor -->
+  <section id="v-editor" class="view">
+    <div class="bar">
+      <input id="objName" class="name" type="text" placeholder="Object name (e.g. calcDiscount)" aria-label="Object name">
+      <select id="kind" aria-label="Code type"><option value="bml">BML</option><option value="script">JavaScript / CSS</option><option value="template">XSL / template</option></select>
+      <button id="btnRead" title="Read the code from the editor open in the selected CPQ tab">Read from CPQ editor</button>
+      <button id="btnApply" class="primary" title="Write this code into the editor open in the CPQ tab (you still click Save in CPQ). Off on PROD.">Apply to CPQ editor…</button>
+      <button id="btnLoadFn" title="Load a Util Library function by variable name through CPQ REST">Load library function…</button>
+      <button id="btnDiff" title="Compare with the code as last read from CPQ">Compare</button>
+      <button id="btnLocal" title="Open this code in VS Code or your own editor (needs the companion)">Open in local editor</button>
+      <button id="btnDownload" title="Download as a file">Download</button>
+    </div>
+    <div class="split">
+      <div class="ed"><textarea id="code"></textarea></div>
+      <aside class="side">
+        <div class="counters" id="counters"></div>
+        <h3>Guardrails <span id="issueCount" class="muted"></span></h3>
+        <div id="issues" class="issues"></div>
+      </aside>
+    </div>
+    <div id="diffPane" class="pane" hidden>
+      <div class="bar"><b id="diffTitle">Changes</b><span class="grow"></span><button id="btnDiffClose">Close</button></div>
+      <div id="diff" class="diff"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Search -->
+  <section id="v-search" class="view" hidden>
+    <div class="bar">
+      <input id="q" class="wide" type="text" placeholder="Search text, a function, a table, a column, an integration…" aria-label="Search text">
+      <button id="btnSearch" class="primary">Search</button>
+    </div>
+    <div class="bar small">
+      <label><input type="checkbox" data-t="bml" checked> BML scripts (libraries, rules, commerce, documents)</label>
+      <label><input type="checkbox" data-t="datatable" checked> Data Tables</label>
+      <label><input type="checkbox" data-t="columns"> …and their columns (slower)</label>
+      <label><input type="checkbox" data-t="integration" checked> Integrations</label>
+      <label><input type="checkbox" data-t="document" checked> Commerce documents</label>
+      <label><input type="checkbox" data-t="transaction"> Transactions (ID / quote number)</label>
+    </div>
+    <p class="muted small">Runs in your CPQ session on the selected tab, read-only. File Manager has no Oracle CPQ REST API, so it cannot be searched here.</p>
+    <div id="results"></div>
+  </section>
+
+  <!-- ===================================================== Quote -->
+  <section id="v-quote" class="view" hidden>
+    <div class="bar">
+      <input id="qid" type="text" placeholder="Transaction ID (bs_id) or quote number" aria-label="Transaction ID or quote number">
+      <button id="btnQuote" class="primary">Find</button>
+    </div>
+    <div id="quoteOut"></div>
+  </section>
+
+  <!-- ===================================================== Debug -->
+  <section id="v-debug" class="view" hidden>
+    <div class="cols">
+      <div>
+        <h3>1 · Function</h3>
+        <div class="bar">
+          <input id="dbgName" type="text" placeholder="Util function variable name (namespace.name if namespaced)" aria-label="Function variable name">
+          <button id="btnDbgLoad">Load from CPQ</button>
+          <button id="btnDbgFromEditor" title="Debug the code in the Editor tab with this function's parameters">Use editor code</button>
+        </div>
+        <div id="dbgMeta" class="muted small"></div>
+        <h3>2 · Parameter values</h3>
+        <div id="dbgParams" class="params"></div>
+        <h3>3 · Run</h3>
+        <div class="bar">
+          <label class="small"><input id="dbgInstr" type="checkbox" checked> Trace values (adds print probes)</label>
+          <input id="dbgVars" type="text" class="small-in" placeholder="only these variables (comma)">
+          <button id="btnDbgRun" class="primary">Run debug on CPQ</button>
+          <button id="btnDbgScript">Show debug script</button>
+        </div>
+        <p class="muted small">Runs the function through the CPQ debug API in your session, on DEV, TEST or UAT only. Nothing is saved in CPQ. External calls inside the function still run.</p>
+        <div id="dbgOut"></div>
+      </div>
+      <div>
+        <h3>Test cases</h3>
+        <div class="bar small">
+          <input id="caseName" type="text" class="small-in" placeholder="case name">
+          <input id="caseExpected" type="text" class="small-in" placeholder="expected result">
+          <button id="btnCaseAdd">Save current values as a case</button>
+        </div>
+        <div id="cases"></div>
+        <div class="bar">
+          <button id="btnCasesRun">Run all cases</button>
+          <button id="btnTestUtil">Generate test util (BML)</button>
+        </div>
+        <div id="casesOut"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== REST -->
+  <section id="v-rest" class="view" hidden>
+    <div class="bar">
+      <select id="restPreset" aria-label="Endpoint preset"></select>
+      <span class="method">GET</span>
+      <input id="restPath" class="wide" type="text" placeholder="/rest/v19/…" aria-label="REST path">
+      <button id="btnRest" class="primary">Send</button>
+    </div>
+    <div class="bar small">
+      <button id="btnCurl">Copy as cURL</button>
+      <button id="btnBmlCall">Copy as BML call</button>
+      <span id="restMeta" class="muted"></span>
+    </div>
+    <p class="muted small">Read-only: GET requests in your CPQ session. To try other methods, use the generated cURL against a non-production site.</p>
+    <pre id="restOut" class="json"></pre>
+  </section>
+
+  <!-- ===================================================== Snippets -->
+  <section id="v-snippets" class="view" hidden>
+    <p class="muted small">Templates from <code>config/snippets.json</code>; add your team's patterns there. Replace each <code>${…}</code>. Check function signatures against your CPQ release's BML reference.</p>
+    <div id="snipList" class="snips"></div>
+  </section>
+
+  <!-- ===================================================== Local editor -->
+  <section id="v-local" class="view" hidden>
+    <h3>VS Code or any local editor</h3>
+    <ol class="small">
+      <li>On your computer, start the companion from the server folder: <code>python -m cpq360_ext companion --folder "C:\CPQWork"</code></li>
+      <li>Paste the address and token it prints below, then connect.</li>
+      <li>In the Editor tab, <b>Open in local editor</b> writes the code to that folder and opens it in VS Code (or your default editor). Saved changes come back to the workbench automatically.</li>
+    </ol>
+    <div class="bar">
+      <input id="compUrl" type="text" value="http://127.0.0.1:8365" aria-label="Companion address">
+      <input id="compToken" type="password" placeholder="token" aria-label="Companion token">
+      <button id="btnComp" class="primary">Connect</button>
+      <label class="small"><input id="compAuto" type="checkbox" checked> Load saved changes automatically</label>
+    </div>
+    <div id="compOut" class="small"></div>
+  </section>
+
+  <script src="../../vendor/codemirror/codemirror.js"></script>
+  <script src="../../vendor/codemirror/mode-javascript.js"></script>
+  <script src="../../vendor/codemirror/mode-xml.js"></script>
+  <script src="bml-mode.js"></script>
+  <script src="../engine/bml.js"></script>
+  <script src="../engine/rules.js"></script>
+  <script src="../lib/dom.js"></script>
+  <script src="cpqapi.js"></script>
+  <script src="devtools.js"></script>
+  <script src="workbench.js"></script>
+</body>
+</html>

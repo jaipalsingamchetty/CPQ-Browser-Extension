@@ -84,7 +84,13 @@
   function scheduleLint() { clearTimeout(lintTimer); lintTimer = setTimeout(lint, 250); }
 
   function target(text) {
-    return { kind: 'bml', objectType: (ctx && ctx.objectType) || 'bml_function', objectName: ctx && ctx.objectName, text: text };
+    return { kind: (ctx && ctx.kind) || 'bml', objectType: (ctx && ctx.objectType) || 'bml_function', objectName: ctx && ctx.objectName, text: text };
+  }
+
+  // Live checks use only rules the browser can decide; assessment, scenario and manual rules are shown from CPQ 360.
+  function liveRules() {
+    if (!cfg._live) cfg._live = Object.assign({}, cfg.effective, { rules: (cfg.effective.rules || []).filter(CPQ360Rules.isLive) });
+    return cfg._live;
   }
 
   function evalCtx() {
@@ -95,9 +101,9 @@
     if (!cfg || !ctx || !ctx.editor) return;
     var t0 = performance.now();
     var tg = target(lastText);
-    var results = CPQ360Rules.evaluate(cfg.effective, tg, evalCtx(), { role: cfg.role, lang: cfg.settings.lang });
+    var results = CPQ360Rules.evaluate(liveRules(), tg, evalCtx(), { role: cfg.role, lang: cfg.settings.lang });
     var facts = tg._facts || CPQ360Bml.analyse(lastText);
-    var counters = CPQ360Rules.counters(cfg.effective, facts);
+    var counters = tg.kind === 'bml' ? CPQ360Rules.counters(cfg.effective, facts) : [];
     var summary = CPQ360Rules.summarize(results);
     var ms = Math.round(performance.now() - t0);
     lastLint = { origin: 'local', results: results, counters: counters, summary: summary, ms: ms, at: Date.now(), versions: cfg.effective.versions, facts: { lines: facts.lines, complexity: facts.complexity, nesting: facts.nesting } };
@@ -109,7 +115,7 @@
   function render(note) {
     if (!lastLint) return;
     CPQ360UI.setDock({
-      source: cfg.source === 'server' ? 'server rules' : cfg.source === 'offline' ? 'offline export' : 'starter rules',
+      source: cfg.source === 'server' ? 'server rules' : cfg.source === 'offline' ? 'offline export' : /^catalogue-/.test(cfg.effective.versions.baseline || '') ? 'built-in guidelines' : 'starter rules',
       counters: lastLint.counters, results: lastLint.results, summary: lastLint.summary,
       canServerCheck: cfg.source === 'server', busy: serverBusy,
       note: note || (lastLint.origin === 'server' ? 'Server check · ' + new Date(lastLint.at).toLocaleTimeString() : 'Live · ' + lastLint.ms + ' ms')
@@ -145,7 +151,7 @@
     try {
       var r = await bridge('getText');
       var text = r && typeof r.text === 'string' ? r.text : lastText;
-      var res = await sw({ type: 'serverLint', payload: { kind: 'bml', objectType: ctx.objectType, objectName: ctx.objectName, host: location.hostname, text: text } });
+      var res = await sw({ type: 'serverLint', payload: { kind: ctx.kind || 'bml', objectType: ctx.objectType, objectName: ctx.objectName, host: location.hostname, text: text } });
       lastLint = Object.assign({}, lastLint, { origin: 'server', results: res.results, summary: res.summary, counters: res.counters || lastLint.counters, at: Date.now() });
       serverBusy = false;
       render();
@@ -174,6 +180,17 @@
     chrome.runtime.sendMessage({ type: 'recorder:stopSelf' });
   });
   CPQ360UI.on('checkNow', checkNow);
+  CPQ360UI.on('openWorkbench', async function () {
+    var r = await bridge('getText');
+    sw({ type: 'workbench:open', text: r && typeof r.text === 'string' ? r.text : lastText, context: ctx }).catch(function (e) { CPQ360UI.toast(e.message, 'error'); });
+  });
+
+  function writeAllowed() {
+    var t = cfg && cfg.env && cfg.env.type;
+    if (t === 'PROD') return 'Writing into the editor is off on PROD.';
+    if (!t || t === 'UNKNOWN') return 'Register this site as DEV, TEST or UAT in Settings to write into its editor.';
+    return null;
+  }
   CPQ360UI.on('gotoLine', function (d) { bridge('goto', { line: d.line }); });
 
   chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
@@ -187,6 +204,22 @@
       case 'checkNow': checkNow(); sendResponse({ ok: true }); return false;
       case 'snapshotQuote': sendResponse(CPQ360Context.quoteSnapshot(document, cfg && cfg.selectors)); return false;
       case 'getContext': sendResponse({ context: ctx, lint: lastLint }); return false;
+      case 'cpq:fetch':
+        CPQ360Fetch.cpqFetch(msg.req || {}, cfg && cfg.env && cfg.env.type).then(sendResponse);
+        return true;
+      case 'editor:get':
+        bridge('getText').then(function (r) { sendResponse({ ok: !!(r && typeof r.text === 'string'), text: r ? r.text : null, context: ctx, env: cfg && cfg.env }); });
+        return true;
+      case 'editor:set': {
+        var why = writeAllowed();
+        if (why) { sendResponse({ ok: false, error: why }); return false; }
+        if (!ctx || !ctx.editor) { sendResponse({ ok: false, error: 'No code editor is open in this tab.' }); return false; }
+        bridge('setText', { text: msg.text }).then(function (r) {
+          if (r && r.ok) CPQ360UI.toast('Code from the workbench is in the editor. Review it and click Save in CPQ.');
+          sendResponse(r || { ok: false, error: 'The editor did not answer' });
+        });
+        return true;
+      }
     }
     return false;
   });

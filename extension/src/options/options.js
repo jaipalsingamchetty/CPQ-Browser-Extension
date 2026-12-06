@@ -130,7 +130,8 @@
     var out = clear($('rulesOut'));
     try {
       var c = await sw({ type: 'getConfig', url: '' });
-      var rows = [h('dt', { text: 'Source' }), h('dd', { text: c.source === 'server' ? 'CPQ 360 server' : c.source === 'offline' ? 'Offline export' : 'Bundled starter rules (not connected)' })];
+      var builtIn = /^catalogue-/.test(c.effective.versions.baseline || '');
+      var rows = [h('dt', { text: 'Source' }), h('dd', { text: c.source === 'server' ? 'CPQ 360 server' : c.source === 'offline' ? 'Offline export' : builtIn ? 'Built-in guidelines (works without a server)' : 'Bundled starter rules (not connected)' })];
       Object.keys(c.effective.versions).forEach(function (k) { rows.push(h('dt', { text: k + ' pack' }), h('dd', { text: c.effective.versions[k] })); });
       rows.push(h('dt', { text: 'Active rules' }), h('dd', { text: String(c.effective.rules.filter(function (r) { return r.status === 'active'; }).length) }));
       rows.push(h('dt', { text: 'Refreshed' }), h('dd', { text: new Date(c.fetchedAt).toLocaleString() }));

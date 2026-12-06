@@ -45,7 +45,7 @@ Microsoft Edge uses the same package and the same policies, under `Software\Poli
 
 - [ ] Register the CPQ sites (host, label, DEV/TEST/UAT/PROD).
 - [ ] Validate the selector pack on each site (BML editor, transaction, configuration pages; legacy and Redwood). Publish corrections with `PUT /api/admin/selectors`.
-- [ ] Import the guideline catalogue as the baseline layer, and the client's policies as the customer layer.
+- [ ] Import the guideline catalogue as the baseline layer (`import-catalogue`), and the client's policies as the customer layer.
 - [ ] Load the latest assessment export (`load-export` or `PUT /api/admin/export`).
 - [ ] Issue API keys per user and role, and name at least two approvers.
 - [ ] Run the client InfoSec review with the README security model.
