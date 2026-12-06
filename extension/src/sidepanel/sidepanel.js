@@ -526,6 +526,12 @@
   }
 
   $('btnSettings').addEventListener('click', function () { chrome.runtime.openOptionsPage(); });
+  $('btnWorkbench').addEventListener('click', async function () {
+    var c = context();
+    var text = null;
+    if (state.tab && c && c.editor) { try { var r = await sw({ type: 'editor:get', tabId: state.tab.id }); text = r && r.ok ? r.text : null; } catch (e) { } }
+    sw({ type: 'workbench:open', tabId: state.tab && state.tab.id, text: text, context: c || null }).catch(function (e) { banner(e.message, 'err'); });
+  });
   $('btnRefresh').addEventListener('click', async function () { state.dataKey = null; try { await sw({ type: 'refreshConfig' }); } catch (e) { } load(); });
   $('btnHelp').addEventListener('click', function () {
     var hp = $('help'); hp.hidden = !hp.hidden; $('btnHelp').setAttribute('aria-expanded', String(!hp.hidden));

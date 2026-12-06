@@ -1,11 +1,11 @@
 {
   "name": "cpq360-assist",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "description": "CPQ 360 Assist browser extension, reference extension API and tests",
   "scripts": {
     "test": "node --test tests/js/*.test.js && python3 -m unittest discover -s tests/py",
-    "test:e2e": "python3 tests/e2e/run_e2e.py",
+    "test:e2e": "python3 tests/e2e/run_e2e.py && python3 tests/e2e/run_workbench_e2e.py",
     "build": "python3 tools/build.py"
   },
   "license": "UNLICENSED"

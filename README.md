@@ -9,6 +9,17 @@ A Chrome / Edge extension (Manifest V3) that brings CPQ 360 assessment evidence 
 | Tests | `tests/` | JS unit tests, Python server tests, JS/Python engine parity tests, Chrome end-to-end test |
 | Docs | `docs/` | API contract, rule authoring, export format, deployment |
 
+## Developer workbench (v1.2)
+
+Open it from the in-page panel or the side panel (⌨). It works in your own CPQ session on the CPQ tab you choose. See `docs/developer-workbench.md`.
+
+- **Editor:** BML, JS/CSS and XSL editing with live guardrails. **Read from** the CPQ editor, and **Apply to** it after a diff (you still click Save in CPQ; off on PROD). Load a Util Library function by name, compare changes, and open the code in **VS Code or any local editor** with automatic sync back (local companion).
+- **Global search:** BML scripts site-wide (CPQ 26A global search, with a fallback for older releases), Data Tables by name, column and row values, integrations and commerce documents.
+- **Quote / transaction ID:** look up by bs_id or quote number, see the lines, and open the transaction in CPQ.
+- **Debug & test:** run a function through the CPQ debug API with parameter values and value tracing. Save test cases, run them all, and generate a BML test-util function.
+- **REST explorer** (GET) and a **snippet library** (`config/snippets.json`).
+- **Read-only to CPQ data:** a fixed allowlist permits only GETs plus the debug POST on DEV/TEST/UAT.
+
 ## What it does (release 1.0)
 
 | Requirement | Where |
@@ -72,10 +83,11 @@ For production, run the server behind HTTPS (or `--tls-cert/--tls-key`), or moun
 ## Tests
 
 ```bash
-node --test tests/js/*.test.js                 # 15 engine / detection / settings tests
-python3 -m unittest discover -s tests/py       # 26 server, catalogue and JS/Python parity tests
+node --test tests/js/*.test.js                 # 25 engine, detection, settings and workbench tests
+python3 -m unittest discover -s tests/py       # 29 server, catalogue, companion and JS/Python parity tests
 CPQ360_CATALOGUE=<CPQ360>/config/cpq_guidelines.md python3 -m unittest tests/py/test_catalogue.py   # also imports the real catalogue
 python3 tests/e2e/run_e2e.py                   # 30 checks: real extension in Chrome for Testing against mock CPQ pages
+python3 tests/e2e/run_workbench_e2e.py         # 31 checks: developer workbench against a mock CPQ REST API
 ```
 
 The end-to-end test needs Playwright (Python) and Chrome for Testing or Chromium. Branded Chrome 137+ ignores `--load-extension`. It covers connection, live lint with CodeMirror markers, server check, side panel tabs, a rule published by an admin reaching an open page with no release, recorder masking, evidence approval, defects, the PROD banner and recording refusal.
@@ -89,7 +101,7 @@ python3 tools/build.py      # dist/cpq360-assist-extension-1.0.0.zip and dist/cp
 ## Security model (summary)
 
 - Host access only to `*.bigmachines.com`, `*.oraclecloud.com` and the configured CPQ 360 server (requested at runtime). No `<all_urls>`, cookies or history permissions.
-- Read-only to Oracle CPQ: no requests to CPQ, no form submission. The main-world bridge only reads editor text and adds visual markers.
+- Read-only to Oracle CPQ data: the guardrails make no requests to CPQ. The developer workbench calls CPQ REST in the user's own session, through a fixed allowlist: GET only, plus the BML debug action on DEV/TEST/UAT. Code can be written into the open page editor (not saved) on non-PROD sites only.
 - No third-party endpoints, no analytics SDKs, no remote code. Rule packs are declarative and validated: unknown detector types or parameters are rejected, and regexes are checked for catastrophic backtracking.
 - API key in `chrome.storage.session` by default. "Remember on this device" is opt-in, and sign-out clears cached data.
 - Recorder masks passwords, card, account, email and phone fields (configurable in the selector pack). Recording is off on PROD and unregistered sites, and the server refuses PROD evidence by policy.

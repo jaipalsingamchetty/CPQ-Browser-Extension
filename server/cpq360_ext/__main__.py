@@ -10,6 +10,8 @@
   import-catalogue CPQ_GUIDELINES.md [--mapping MAP.json] [--out PACK.json] [--data DIR [--publish]]
                Convert the CPQ 360 guideline catalogue into the baseline rule pack. With --data the pack is
                saved as a baseline draft (approve it in /admin); --publish publishes it directly (bootstrap).
+  companion    --folder DIR [--port 8365] [--editor "code"]
+               Local-editor companion for the developer workbench (runs on the developer's PC).
   export-offline --data DIR --out FILE.json
                One file for offline mode: assessment export + active rule packs + selector pack.
 """
@@ -73,6 +75,10 @@ def main(argv=None) -> int:
     ic.add_argument("--out")
     ic.add_argument("--data")
     ic.add_argument("--publish", action="store_true")
+    co = sub.add_parser("companion")
+    co.add_argument("--folder", required=True)
+    co.add_argument("--port", type=int, default=8365)
+    co.add_argument("--editor", help='editor command, e.g. "code" (default: VS Code if found, else the system default)')
     eo = sub.add_parser("export-offline")
     eo.add_argument("--data", required=True)
     eo.add_argument("--out", required=True)
@@ -133,6 +139,20 @@ def main(argv=None) -> int:
                 else:
                     st.save_draft("baseline", pack, "cli")
                     print("saved as baseline draft: dry-run and approve it in /admin")
+            return 0
+        if a.cmd == "companion":
+            from . import companion as compmod
+            httpd, token, ed = compmod.serve(a.folder, a.port, a.editor)
+            print("CPQ 360 local-editor companion", flush=True)
+            print("  address : http://127.0.0.1:%d" % a.port)
+            print("  token   : %s" % token)
+            print("  folder  : %s" % Path(a.folder).resolve())
+            print("  editor  : %s" % (" ".join(ed) if ed else "system default"))
+            print("Paste the address and token in the workbench (Local editor tab). Ctrl+C stops it.", flush=True)
+            try:
+                httpd.serve_forever()
+            except KeyboardInterrupt:
+                pass
             return 0
         if a.cmd == "export-offline":
             st = Store(a.data)

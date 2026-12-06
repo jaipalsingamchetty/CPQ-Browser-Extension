@@ -108,8 +108,9 @@
     els.ctr = h('div', { class: 'ctr' });
     els.list = h('div', { class: 'list' });
     els.check = h('button', { class: 'primary', text: 'Check now', title: 'Full analysis on the CPQ 360 server (nothing is saved in CPQ)', onclick: function () { fire('checkNow'); } });
+    els.wb = h('button', { text: 'Open in workbench', title: 'Edit, search, debug and diff this code in the CPQ 360 developer workbench', onclick: function () { fire('openWorkbench'); } });
     els.note = h('span', { class: 'note', text: '' });
-    var ft = h('div', { class: 'ft' }, [els.check, els.note]);
+    var ft = h('div', { class: 'ft' }, [els.check, els.wb, els.note]);
     els.dock.appendChild(hd);
     els.dock.appendChild(h('div', { class: 'body' }, [els.ctr, els.list, ft]));
   }

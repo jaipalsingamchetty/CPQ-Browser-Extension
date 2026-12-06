@@ -1,0 +1,71 @@
+{
+  "version": "1.0",
+  "note": "Code templates offered in the developer workbench. Add your team's patterns here: no code change. ${name} marks a value to replace.",
+  "snippets": [
+    {
+      "id": "util-skeleton", "group": "Util library", "title": "Util function skeleton with input checks",
+      "kind": "bml",
+      "body": "// ${functionName}: ${purpose}\n// Parameters: ${paramName} (String)\n// Returns: String\n\nif (isnull(${paramName}) or ${paramName} == \"\") {\n\treturn \"\";\n}\n\nresult = \"\";\n\n// ... logic ...\n\nreturn result;"
+    },
+    {
+      "id": "bmql-dict", "group": "Data tables", "title": "Query a Data Table once, look up from a dictionary",
+      "kind": "bml",
+      "body": "// One query before the loop (guideline BML-001): look values up from a dictionary.\nrows = bmql(\"SELECT ${keyColumn}, ${valueColumn} FROM ${TableName} WHERE ${filterColumn} = $${filterVar}\");\nlookup = dict(\"string\");\nfor row in rows {\n\tput(lookup, get(row, \"${keyColumn}\"), get(row, \"${valueColumn}\"));\n}\n\nfor line in transactionLine {\n\tkey = line.${lineAttribute};\n\tif (containskey(lookup, key)) {\n\t\tvalue = get(lookup, key);\n\t\t// ... use value ...\n\t}\n}"
+    },
+    {
+      "id": "safe-number", "group": "Conversions", "title": "Safe string-to-number conversion",
+      "kind": "bml",
+      "body": "// Guard conversions (guidelines NUM-001 / NUM-002).\nnumber = 0.0;\nif (isnumber(${text})) {\n\tnumber = atof(${text});\n} else {\n\t// decide: default, error message or skip\n}"
+    },
+    {
+      "id": "rest-json-post", "group": "REST APIs", "title": "Call a REST service (POST JSON) with error handling",
+      "kind": "bml",
+      "body": "// Base URL and credentials come from configuration, never hard-coded (SEC-011, BML-007).\nbaseUrl = util.${getSetting}(\"${serviceKey}_URL\");\nheaders = dict(\"string\");\nput(headers, \"Content-Type\", \"application/json\");\nput(headers, \"Accept\", \"application/json\");\n\npayload = json();\njsonput(payload, \"quoteNumber\", transactionID_t);\njsonput(payload, \"currency\", currency_t);\n\nresponse = urldatabypost(baseUrl + \"${resourcePath}\", jsontostr(payload), \"\", headers, true);\n\nif (find(response, \"error\") <> -1) {\n\t// log and return a readable message; never swallow the failure\n\treturn \"Service error: \" + substring(response, 0, 200);\n}\nresult = json(response);\nreturn jsonget(result, \"${responseField}\", \"string\");"
+    },
+    {
+      "id": "rest-get", "group": "REST APIs", "title": "Call a REST service (GET) and read a JSON field",
+      "kind": "bml",
+      "body": "url = util.${getSetting}(\"${serviceKey}_URL\") + \"${resourcePath}?id=\" + urlencode(${idVar});\nheaders = dict(\"string\");\nput(headers, \"Accept\", \"application/json\");\nresponse = urldatabyget(url, \"\", \"\", headers, true);\nif (response == \"\" or find(response, \"error\") <> -1) {\n\treturn \"\";\n}\nreturn jsonget(json(response), \"${field}\", \"string\");"
+    },
+    {
+      "id": "recommendation-rule", "group": "Configuration rules", "title": "Recommendation rule: return recommended value",
+      "kind": "bml",
+      "body": "// Recommendation rule action (advanced). Return the value for the recommended attribute.\nif (${conditionAttribute} == \"${conditionValue}\") {\n\treturn \"${recommendedValue}\";\n}\nreturn ${currentAttribute};"
+    },
+    {
+      "id": "recommended-items", "group": "Configuration rules", "title": "Recommended items: part~qty~description~price|^|",
+      "kind": "bml",
+      "body": "// Recommended Items rule: each item is part~quantity~description~price~~ and items end with |^|\nret = \"\";\nfor item in ${arrayAttribute} {\n\tret = ret + \"${partNumber}\" + \"~\" + string(item) + \"~${description}~~\" + \"|^|\";\n}\nreturn ret;"
+    },
+    {
+      "id": "commerce-line-loop", "group": "Commerce", "title": "Commerce library: modify lines (doc number ~ attribute ~ value)",
+      "kind": "bml",
+      "body": "// Commerce library function returning line modifications.\nret = \"\";\nfor line in transactionLine {\n\tdocNum = line._document_number;\n\tnewValue = line.${lineAttribute};\n\t// ... compute newValue ...\n\tret = ret + docNum + \"~${lineAttribute}~\" + string(newValue) + \"|\";\n}\nreturn ret;"
+    },
+    {
+      "id": "hiding-rule", "group": "Commerce", "title": "Hiding / validation condition (return true to hide)",
+      "kind": "bml",
+      "body": "// Return true when the attribute should be hidden (or the validation should fire).\nreturn ${statusAttribute} <> \"${editableStatus}\";"
+    },
+    {
+      "id": "doc-designer-condition", "group": "Document Designer", "title": "Document Designer: BML condition for a section",
+      "kind": "bml",
+      "body": "// Condition for showing a Document Designer section. Keep it cheap: it runs at generation time.\nreturn ${attribute} == \"${value}\" and len(transactionLine) > 0;"
+    },
+    {
+      "id": "xsl-loop", "group": "Document Designer", "title": "XSL: loop over transaction lines",
+      "kind": "template",
+      "body": "<xsl:for-each select=\"/transaction/data_xml/document[@document_var_name='transactionLine']\">\n\t<fo:table-row>\n\t\t<fo:table-cell><fo:block><xsl:value-of select=\"_part_number\"/></fo:block></fo:table-cell>\n\t\t<fo:table-cell><fo:block><xsl:value-of select=\"_price_quantity\"/></fo:block></fo:table-cell>\n\t</fo:table-row>\n</xsl:for-each>"
+    },
+    {
+      "id": "test-harness", "group": "Testing", "title": "Quick assertion block for a test util",
+      "kind": "bml",
+      "body": "actual = string(util.${functionName}(${arguments}));\nif (actual <> \"${expected}\") {\n\treport = report + \"FAIL ${caseName}: expected ${expected}, got \" + actual + \"\\n\";\n}"
+    },
+    {
+      "id": "json-parse", "group": "REST APIs", "title": "Read an array from a JSON response",
+      "kind": "bml",
+      "body": "doc = json(${responseText});\nitems = jsongetarray(doc, \"${arrayField}\");\ncount = jsonarraysize(items);\nfor i in range(count) {\n\titem = jsonarrayget(items, i, \"json\");\n\tvalue = jsonget(item, \"${field}\", \"string\");\n\t// ... use value ...\n}"
+    }
+  ]
+}

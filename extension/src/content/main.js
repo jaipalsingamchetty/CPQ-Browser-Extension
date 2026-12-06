@@ -180,6 +180,17 @@
     chrome.runtime.sendMessage({ type: 'recorder:stopSelf' });
   });
   CPQ360UI.on('checkNow', checkNow);
+  CPQ360UI.on('openWorkbench', async function () {
+    var r = await bridge('getText');
+    sw({ type: 'workbench:open', text: r && typeof r.text === 'string' ? r.text : lastText, context: ctx }).catch(function (e) { CPQ360UI.toast(e.message, 'error'); });
+  });
+
+  function writeAllowed() {
+    var t = cfg && cfg.env && cfg.env.type;
+    if (t === 'PROD') return 'Writing into the editor is off on PROD.';
+    if (!t || t === 'UNKNOWN') return 'Register this site as DEV, TEST or UAT in Settings to write into its editor.';
+    return null;
+  }
   CPQ360UI.on('gotoLine', function (d) { bridge('goto', { line: d.line }); });
 
   chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
@@ -193,6 +204,22 @@
       case 'checkNow': checkNow(); sendResponse({ ok: true }); return false;
       case 'snapshotQuote': sendResponse(CPQ360Context.quoteSnapshot(document, cfg && cfg.selectors)); return false;
       case 'getContext': sendResponse({ context: ctx, lint: lastLint }); return false;
+      case 'cpq:fetch':
+        CPQ360Fetch.cpqFetch(msg.req || {}, cfg && cfg.env && cfg.env.type).then(sendResponse);
+        return true;
+      case 'editor:get':
+        bridge('getText').then(function (r) { sendResponse({ ok: !!(r && typeof r.text === 'string'), text: r ? r.text : null, context: ctx, env: cfg && cfg.env }); });
+        return true;
+      case 'editor:set': {
+        var why = writeAllowed();
+        if (why) { sendResponse({ ok: false, error: why }); return false; }
+        if (!ctx || !ctx.editor) { sendResponse({ ok: false, error: 'No code editor is open in this tab.' }); return false; }
+        bridge('setText', { text: msg.text }).then(function (r) {
+          if (r && r.ok) CPQ360UI.toast('Code from the workbench is in the editor. Review it and click Save in CPQ.');
+          sendResponse(r || { ok: false, error: 'The editor did not answer' });
+        });
+        return true;
+      }
     }
     return false;
   });

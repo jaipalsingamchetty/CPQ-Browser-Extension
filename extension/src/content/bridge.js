@@ -157,6 +157,39 @@
     return { marked: n };
   }
 
+  /** Put text into the open editor (developer then saves in CPQ). Keeps undo where the editor supports it. */
+  function setText(text) {
+    if (!active) return { ok: false, error: 'No code editor on this page' };
+    text = String(text == null ? '' : text);
+    try {
+      switch (active.kind) {
+        case 'codemirror5': {
+          var cm = active.editor, last = cm.lastLine();
+          cm.replaceRange(text, { line: 0, ch: 0 }, { line: last, ch: cm.getLine(last).length }, '+cpq360');
+          break;
+        }
+        case 'ace': active.editor.session.getDocument().setValue(text); break;
+        case 'monaco': {
+          var model = active.editor.getModel();
+          active.editor.pushUndoStop();
+          active.editor.executeEdits('cpq360', [{ range: model.getFullModelRange(), text: text }]);
+          active.editor.pushUndoStop();
+          break;
+        }
+        case 'textarea': {
+          var ta = active.el;
+          var setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+          setter.call(ta, text);
+          ta.dispatchEvent(new Event('input', { bubbles: true }));
+          ta.dispatchEvent(new Event('change', { bubbles: true }));
+          break;
+        }
+        default: return { ok: false, error: 'This editor type (' + active.kind + ') cannot be written to; copy the code instead' };
+      }
+      return { ok: true, kind: active.kind, length: text.length };
+    } catch (e) { return { ok: false, error: e.message }; }
+  }
+
   function gotoLine(line) {
     if (!active || !line) return { ok: false };
     try {
@@ -188,6 +221,7 @@
         case 'mark': data = mark(req.payload && req.payload.marks); break;
         case 'clear': clearMarks(); data = { ok: true }; break;
         case 'goto': data = gotoLine(req.payload && req.payload.line); break;
+        case 'setText': data = setText(req.payload && req.payload.text); break;
         default: ok = false; data = 'unknown action';
       }
     } catch (err) { ok = false; data = err.message; }
