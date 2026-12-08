@@ -40,6 +40,13 @@ INTEGRATIONS = [{"id": 1, "name": "Salesforce", "variableName": "salesforce", "t
 DOCS = [{"name": "Transaction", "variableName": "transaction"}, {"name": "Transaction Line", "variableName": "transactionLine"}]
 
 calls = []  # (method, path) of every REST call seen
+# Switches for the "real site" scenario: SSO (REST refuses the browser session and needs a
+# CPQ user), a custom commerce process, and a library function kept in a folder.
+MODE = {"require_basic": False, "basic": "Basic ZGV2LmludDpwdzEyMw==", "process": "Oraclecpqo", "maindoc": "Transaction"}
+FOLDER_FN = dict(FUNCTION, name="Get Volume Pricing", variableName="getVolumePricing", folderName="pricing",
+                 scriptText='tiers = bmql("select qty, price from Volume_Tiers");\nreturn "ok";',
+                 links=[{"rel": "self", "href": "/rest/v19/bml/library/functions/pricing.getVolumePricing"}])
+UNKNOWN = {"type": "about:blank", "title": "An unknown error has occurred. Please contact system administrator.", "status": 500}
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -73,9 +80,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
         calls.append((method, u.path))
-        if "JSESSIONID=mock-session" not in (self.headers.get("Cookie") or ""):
+        if MODE["require_basic"]:
+            if self.headers.get("Authorization") != MODE["basic"]:
+                return self._json(401, {"title": "Unauthorized", "detail": "Authentication required"})
+        elif "JSESSIONID=mock-session" not in (self.headers.get("Cookie") or ""):
             return self._json(401, {"title": "Unauthorized"})
         p = u.path
+        tx = "/rest/v19/commerceDocuments%s%s" % (MODE["process"], MODE["maindoc"])
+        if p.startswith("/rest/v19/commerceDocuments") and not p.startswith(tx):
+            return self._json(500, UNKNOWN)
+        if p == "/rest/v19/commerceProcesses/%s/documents" % (MODE["process"][0].lower() + MODE["process"][1:]):
+            return self._json(200, self._coll(DOCS, q))
+        if p.startswith("/rest/v19/commerceProcesses/"):
+            return self._json(500, UNKNOWN)
+        p = p.replace(tx, "/rest/v19/commerceDocumentsOraclecpqoTransaction")
+        if p == "/rest/v19/bml/library/functions/getVolumePricing":
+            return self._json(404, {"title": "Not Found", "detail": "Function getVolumePricing not found"})
+        if p == "/rest/v19/bml/library/functions/pricing.getVolumePricing":
+            return self._json(200, FOLDER_FN)
+        if p == "/rest/v19/bml/library/functions" and "getVolumePricing" in q.get("q", ""):
+            return self._json(200, self._coll([FOLDER_FN], q))
         if method == "POST" and p == "/rest/v19/bml/library/functions/actions/debug":
             b = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             vals = {x["name"]: x.get("value") for x in b.get("parameters", [])}
@@ -101,8 +125,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, self._coll(INTEGRATIONS, q))
         if p == "/rest/v19/commerceProcessSetups/oraclecpqo/integrations":
             return self._json(200, self._coll([], q))
-        if p == "/rest/v19/commerceProcesses/oraclecpqo/documents":
-            return self._json(200, self._coll(DOCS, q))
         if p == "/rest/v19/commerceDocumentsOraclecpqoTransaction/12345":
             return self._json(200, TXN)
         if p == "/rest/v19/commerceDocumentsOraclecpqoTransaction":

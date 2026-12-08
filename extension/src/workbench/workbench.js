@@ -13,7 +13,7 @@
   var params = new URLSearchParams(location.search);
 
   var S = {
-    tabs: [], target: Number(params.get('tab')) || null, env: null, ep: null, snippets: [],
+    tabs: [], target: Number(params.get('tab')) || null, env: null, ep: null, epBase: null, host: '', snippets: [],
     cfg: null, live: null, original: '', fn: null, lintTimer: null,
     local: { url: '', token: '', path: null, mtime: null, timer: null, lastPushed: null }
   };
@@ -36,14 +36,32 @@
     if (S.target) sel.value = String(S.target);
     await onTarget();
   }
+  // Writing into the editor and debug need a site explicitly registered as DEV, TEST or UAT.
+  function writable() { return !!(S.env && S.env.known && ['DEV', 'TEST', 'UAT'].indexOf(S.env.type) >= 0); }
+
+  function notice(content, kind) {
+    var n = clear($('notice'));
+    if (!content) { n.hidden = true; return; }
+    n.hidden = false; n.className = 'notice' + (kind === 'err' ? ' err' : '');
+    (Array.isArray(content) ? content : [content]).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+  }
+
   async function onTarget() {
     var t = S.tabs.find(function (x) { return x.id === S.target; });
     S.env = t ? t.env : null;
+    S.host = ''; try { S.host = t ? new URL(t.url).hostname : ''; } catch (e) { }
+    var conn = S.host ? await sw({ type: 'cpq:conn:get', host: S.host }).catch(function () { return null; }) : null;
+    S.ep = CPQ360Api.withSite(S.epBase, conn && conn.conn);
+    fillConnection(conn);
+    if (!t) notice('Open an Oracle CPQ tab (logged in), then pick it at the top.');
+    else if (!writable()) notice([(S.env && S.env.type === 'PROD' ? 'This site is registered as PROD: the workbench is read-only here (no Apply, no Debug). ' : 'This site (' + S.host + ') is not registered' + (S.env && S.env.type !== 'UNKNOWN' ? ' (it only looks like ' + S.env.type + ')' : '') + ', so Apply and Debug are off. '),
+      S.env && S.env.type === 'PROD' ? null : h('button', { text: 'Register it as DEV / TEST / UAT', onclick: function () { show('conn'); } })]);
+    else notice(null);
     var e = $('env');
     e.textContent = S.env ? (S.env.type === 'PROD' ? 'PRODUCTION · read-only' : S.env.label) : 'no CPQ tab';
     e.style.background = S.env ? S.env.color : '#475569';
-    $('btnApply').disabled = !t || !S.env || S.env.type === 'PROD' || S.env.type === 'UNKNOWN';
-    $('btnApply').title = $('btnApply').disabled ? 'Writing into the CPQ editor needs a registered DEV, TEST or UAT tab' : 'Write this code into the editor open in the CPQ tab (you still click Save in CPQ)';
+    $('btnApply').disabled = !t || !writable();
+    $('btnApply').title = $('btnApply').disabled ? 'Writing into the CPQ editor needs a site registered as DEV, TEST or UAT (Connection tab)' : 'Write this code into the editor open in the CPQ tab (you still click Save in CPQ)';
     $('btnDbgRun').disabled = $('btnApply').disabled;
     try { S.cfg = await sw({ type: 'getConfig', url: t ? t.url : '' }); } catch (err) { S.cfg = null; }
     S.live = S.cfg ? Object.assign({}, S.cfg.effective, { rules: S.cfg.effective.rules.filter(CPQ360Rules.isLive) }) : null;
@@ -176,7 +194,12 @@
   async function loadFunction(name, intoEditor) {
     status('Loading ' + name + '…');
     var r = await CPQ360Api.getLibraryFunction(call, S.ep, name);
-    if (!r.ok || !r.data) { status('Could not load ' + name + ': ' + (r.error || 'not found'), 'err'); return null; }
+    if (!r.ok || !r.data) {
+      status('Could not load ' + name + '.', 'err');
+      notice(['Could not load ' + name + ': ' + CPQ360Api.errOf(r) + ' ', r.status === 401 || r.status === 403 || r.status >= 500 ? h('button', { text: 'Open Connection', onclick: function () { show('conn'); } }) : null], 'err');
+      return null;
+    }
+    if (r.note) status(r.note);
     S.fn = r.data;
     if (intoEditor) setCode(r.data.scriptText || '', { name: r.data.variableName || name, kind: 'bml' });
     renderDebugMeta();
@@ -323,7 +346,12 @@
     box.appendChild(h('div', { class: 'muted', text: 'Looking up…' }));
     var r = await CPQ360Api.findTransaction(call, S.ep, $('qid').value);
     clear(box);
-    if (!r.ok) return box.appendChild(h('div', { class: 'err', text: r.error }));
+    if (!r.ok) {
+      box.appendChild(h('div', { class: 'err', text: r.error }));
+      box.appendChild(h('div', { class: 'small muted' }, ['Using process "' + S.ep.commerce.processVarName + '", document "' + S.ep.commerce.mainDocVarName + '", quote field "' + S.ep.commerce.quoteNumberField + '". ',
+        h('button', { text: 'Check on the Connection tab', onclick: function () { show('conn'); } })]));
+      return;
+    }
     if (!r.matches.length) return box.appendChild(h('div', { class: 'muted', text: 'No transaction with that ID or ' + (S.ep.commerce.quoteNumberField || 'quote number') + '.' }));
     r.matches.forEach(function (m) { box.appendChild(quoteCard(m)); });
   }
@@ -403,7 +431,7 @@
     busy($('btnDbgRun'), false);
     clear(out);
     var r = res.r;
-    if (!r.ok) return out.appendChild(h('div', { class: 'err', text: r.error || ('HTTP ' + r.status) }));
+    if (!r.ok) return out.appendChild(h('div', { class: 'err', text: CPQ360Api.errOf(r) }));
     var data = r.data || {};
     out.appendChild(h('div', { class: 'ok', text: 'Result' + (data.scriptSize ? ' · ' + data.scriptSize.replace(/\*/g, '').trim() : '') + ' · ' + r.ms + ' ms' }));
     out.appendChild(h('pre', { class: 'json', text: data.returnData !== undefined ? String(data.returnData) : JSON.stringify(data, null, 2) }));
@@ -445,7 +473,7 @@
     var rows = [], pass = 0;
     for (var i = 0; i < c.length; i++) {
       var res = await runDebug(c[i].values);
-      var got = res.r.ok ? String((res.r.data || {}).returnData) : 'ERROR: ' + (res.r.error || res.r.status);
+      var got = res.r.ok ? String((res.r.data || {}).returnData) : 'ERROR: ' + CPQ360Api.errOf(res.r);
       var ok = res.r.ok && got.trim() === String(c[i].expected).trim();
       if (ok) pass++;
       rows.push(h('tr', {}, [h('td', { text: c[i].name }), h('td', { class: ok ? 'ok' : 'err', text: ok ? 'PASS' : 'FAIL' }), h('td', { text: c[i].expected }), h('td', {}, [h('code', { text: got.slice(0, 500) })])]));
@@ -482,7 +510,7 @@
     $('restOut').textContent = 'Sending…';
     var r = await call({ method: 'GET', path: p });
     $('restMeta').textContent = (r.status || '') + (r.ms ? ' · ' + r.ms + ' ms' : '') + (r.contentType ? ' · ' + r.contentType : '');
-    $('restOut').textContent = r.refused ? 'Refused: ' + r.error : r.data !== null && r.data !== undefined ? JSON.stringify(r.data, null, 2) : (r.text || r.error || '');
+    $('restOut').textContent = (r.ok ? '' : CPQ360Api.errOf(r) + '\n\n') + (r.data !== null && r.data !== undefined ? JSON.stringify(r.data, null, 2) : (r.text || ''));
     $('restOut').className = 'json' + (r.ok ? '' : ' err');
   }
   $('btnCurl').addEventListener('click', function () {
@@ -504,6 +532,88 @@
     });
   }
 
+  // ---------------------------------------------------------------- connection
+  function authMode() { var r = document.querySelector('input[name=auth]:checked'); return r ? r.value : 'session'; }
+  function syncAuthFields() { $('authBasic').hidden = authMode() !== 'basic'; $('authBearer').hidden = authMode() !== 'bearer'; }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=auth]'), function (r) { r.addEventListener('change', syncAuthFields); });
+
+  function fillConnection(conn) {
+    $('connHost').textContent = S.host || '–';
+    $('connEnv').textContent = S.env ? S.env.label + (S.env.known ? '' : ' (not registered)') : '';
+    if (S.env && S.env.known) $('siteType').value = S.env.type;
+    var c = (conn && conn.conn) || {};
+    $('cApi').value = c.apiVersion || ''; $('cProc').value = c.processVarName || ''; $('cDoc').value = c.mainDocVarName || '';
+    $('cLine').value = c.lineDocVarName || ''; $('cQuote').value = c.quoteNumberField || '';
+    $('cApi').placeholder = S.epBase.apiVersion; $('cProc').placeholder = S.epBase.commerce.processVarName; $('cDoc').placeholder = S.epBase.commerce.mainDocVarName;
+    $('cLine').placeholder = S.epBase.commerce.lineDocVarName; $('cQuote').placeholder = S.epBase.commerce.quoteNumberField;
+    var a = (conn && conn.auth) || { mode: 'session' };
+    var radio = document.querySelector('input[name=auth][value="' + a.mode + '"]');
+    if (radio) radio.checked = true;
+    $('authUser').value = a.user || ''; $('authPass').value = ''; $('authToken').value = '';
+    $('authPass').placeholder = a.hasSecret && a.mode === 'basic' ? 'saved for this session' : 'password';
+    $('authToken').placeholder = a.hasSecret && a.mode === 'bearer' ? 'saved for this session' : 'OAuth bearer token';
+    syncAuthFields();
+  }
+
+  $('btnRegister').addEventListener('click', async function () {
+    if (!S.host) return status('Pick a CPQ tab first.', 'err');
+    try {
+      await sw({ type: 'site:register', host: S.host, siteType: $('siteType').value, label: $('siteLabel').value.trim() });
+      status(S.host + ' saved as ' + $('siteType').value + '.');
+      setTimeout(loadTabs, 400);
+    } catch (e) { status(e.message, 'err'); }
+  });
+
+  $('btnConnSave').addEventListener('click', async function () {
+    if (!S.host) return status('Pick a CPQ tab first.', 'err');
+    var mode = authMode();
+    var auth = { mode: mode };
+    if (mode === 'basic') { auth.user = $('authUser').value.trim(); auth.pass = $('authPass').value; if (!auth.user) return status('Enter the CPQ user name.', 'err'); }
+    if (mode === 'bearer') auth.token = $('authToken').value.trim();
+    var conn = { apiVersion: $('cApi').value, processVarName: $('cProc').value, mainDocVarName: $('cDoc').value, lineDocVarName: $('cLine').value, quoteNumberField: $('cQuote').value };
+    try {
+      await sw({ type: 'cpq:conn:set', host: S.host, conn: conn, auth: auth });
+      var c = await sw({ type: 'cpq:conn:get', host: S.host });
+      S.ep = CPQ360Api.withSite(S.epBase, c.conn);
+      fillConnection(c);
+      await testConnection();
+    } catch (e) { status(e.message, 'err'); }
+  });
+  $('btnConnTest').addEventListener('click', testConnection);
+
+  async function testConnection() {
+    var box = clear($('connOut'));
+    if (!S.target) return box.appendChild(h('div', { class: 'err', text: 'Pick a CPQ tab first.' }));
+    box.appendChild(h('div', { class: 'muted', text: 'Testing…' }));
+    var P = CPQ360Api.path, ep = S.ep;
+    var probes = [
+      ['REST access (Data Tables)', P(ep, 'dataTables') + '?limit=1'],
+      ['Util Library', P(ep, 'libraryFunctions') + '?limit=1'],
+      ['BML global search (26A+)', P(ep, 'bmlGlobalSearch') + CPQ360Api.qs({ q: { scriptText: { $contains: 'return' } }, limit: 1 })],
+      ['Commerce process "' + ep.commerce.processVarName + '" documents', P(ep, 'commerceDocuments')],
+      ['Transactions (' + ep.commerce.processVarName + ' / ' + ep.commerce.mainDocVarName + ')', P(ep, 'transactions') + '?limit=1']
+    ];
+    var rows = [], res = [];
+    for (var i = 0; i < probes.length; i++) res.push(await call({ method: 'GET', path: probes[i][1] }));
+    clear(box);
+    probes.forEach(function (p, i) {
+      var r = res[i];
+      rows.push(h('tr', { class: 'probe' }, [h('td', { text: p[0] }), h('td', { class: r.ok ? 'ok' : 'err', text: r.ok ? 'OK' : String(r.status || 'error') }),
+        h('td', { class: 'small' }, [r.ok ? (r.ms + ' ms · signed in by ' + (r.auth || 'session')) : CPQ360Api.errOf(r), h('div', { class: 'muted', text: p[1] })])]));
+    });
+    box.appendChild(h('table', {}, [h('tr', {}, ['Check', 'Result', 'Detail'].map(function (t) { return h('th', { text: t }); }))].concat(rows)));
+    var all401 = res.every(function (r) { return r.status === 401; });
+    var commerceBad = !res[3].ok || !res[4].ok;
+    var tips = [];
+    if (all401 && authMode() === 'session') tips.push('CPQ does not accept the browser session for REST on this site. Choose "CPQ user and password" (or a token) and save.');
+    if (!all401 && res[0].ok && commerceBad) tips.push('REST works, but the commerce names look wrong. Enter the process and main document variable names from Admin › Commerce and Documents, then save.');
+    if (res[0].ok && !res[2].ok && res[1].ok) tips.push('Global search falls back to the Util Library on this release (the BML global search endpoint needs CPQ 26A).');
+    if (res.every(function (r) { return r.ok; })) tips.push('Everything works.');
+    tips.forEach(function (t) { box.appendChild(h('p', { class: res.every(function (r) { return r.ok; }) ? 'ok' : 'small', text: t })); });
+    status('Connection test finished.');
+    return res;
+  }
+
   // ---------------------------------------------------------------- navigation + start
   function show(v) {
     Array.prototype.forEach.call($('nav').children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
@@ -516,7 +626,8 @@
   chrome.runtime.onMessage.addListener(function (m) { if (m && m.type === 'configChanged') onTarget(); });
 
   async function start() {
-    S.ep = await (await fetch(chrome.runtime.getURL('config/cpq-endpoints.json'))).json();
+    S.epBase = await (await fetch(chrome.runtime.getURL('config/cpq-endpoints.json'))).json();
+    S.ep = S.epBase;
     S.snippets = ((await (await fetch(chrome.runtime.getURL('config/snippets.json'))).json()).snippets) || [];
     var saved = (await chrome.storage.local.get('wbCompanion')).wbCompanion;
     if (saved) { $('compUrl').value = saved.url; $('compToken').value = saved.token; S.local.url = saved.url; S.local.token = saved.token; }

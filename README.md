@@ -11,6 +11,8 @@ A Chrome / Edge extension (Manifest V3) that brings CPQ 360 assessment evidence 
 
 ## Developer workbench (v1.2)
 
+v1.2.1 adds a **Connection** tab: register the site as DEV/TEST/UAT, sign in to REST with a CPQ user or token on SSO sites, and set custom commerce process and document names. See [docs/developer-workbench.md](docs/developer-workbench.md#connection-tab-per-site).
+
 Open it from the in-page panel or the side panel (⌨). It works in your own CPQ session on the CPQ tab you choose. See `docs/developer-workbench.md`.
 
 - **Editor:** BML, JS/CSS and XSL editing with live guardrails. **Read from** the CPQ editor, and **Apply to** it after a diff (you still click Save in CPQ; off on PROD). Load a Util Library function by name, compare changes, and open the code in **VS Code or any local editor** with automatic sync back (local companion).

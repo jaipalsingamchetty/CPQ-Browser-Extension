@@ -185,10 +185,12 @@
     sw({ type: 'workbench:open', text: r && typeof r.text === 'string' ? r.text : lastText, context: ctx }).catch(function (e) { CPQ360UI.toast(e.message, 'error'); });
   });
 
+  /** Environment type for write and debug decisions: only explicitly registered sites count. */
+  function registeredType() { return cfg && cfg.env && cfg.env.known ? cfg.env.type : 'UNKNOWN'; }
   function writeAllowed() {
-    var t = cfg && cfg.env && cfg.env.type;
+    var t = registeredType();
     if (t === 'PROD') return 'Writing into the editor is off on PROD.';
-    if (!t || t === 'UNKNOWN') return 'Register this site as DEV, TEST or UAT in Settings to write into its editor.';
+    if (['DEV', 'TEST', 'UAT'].indexOf(t) < 0) return 'Register this site as DEV, TEST or UAT (workbench Connection tab or Settings) to write into its editor.';
     return null;
   }
   CPQ360UI.on('gotoLine', function (d) { bridge('goto', { line: d.line }); });
@@ -205,7 +207,7 @@
       case 'snapshotQuote': sendResponse(CPQ360Context.quoteSnapshot(document, cfg && cfg.selectors)); return false;
       case 'getContext': sendResponse({ context: ctx, lint: lastLint }); return false;
       case 'cpq:fetch':
-        CPQ360Fetch.cpqFetch(msg.req || {}, cfg && cfg.env && cfg.env.type).then(sendResponse);
+        CPQ360Fetch.cpqFetch(msg.req || {}, registeredType()).then(sendResponse);
         return true;
       case 'editor:get':
         bridge('getText').then(function (r) { sendResponse({ ok: !!(r && typeof r.text === 'string'), text: r ? r.text : null, context: ctx, env: cfg && cfg.env }); });

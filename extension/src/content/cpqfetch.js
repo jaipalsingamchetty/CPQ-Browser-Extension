@@ -43,23 +43,46 @@
       var headers = { Accept: 'application/json' };
       var body;
       if (req.body !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(req.body); }
-      var res = await fetch(req.path, { method: (req.method || 'GET').toUpperCase(), headers: headers, body: body, credentials: 'same-origin', cache: 'no-store', signal: ctrl.signal, redirect: 'manual' });
+      // Only an Authorization header may be added (site sign-in set in the workbench); nothing else.
+      var auth = req.headers && typeof req.headers.Authorization === 'string' && /^(Basic|Bearer) [A-Za-z0-9+/=._~-]+$/.test(req.headers.Authorization) ? req.headers.Authorization : null;
+      if (auth) headers.Authorization = auth;
+      var res = await fetch(req.path, { method: (req.method || 'GET').toUpperCase(), headers: headers, body: body, credentials: auth ? 'omit' : 'same-origin', cache: 'no-store', signal: ctrl.signal, redirect: 'manual' });
       var ms = Math.round(performance.now() - t0);
       if (res.type === 'opaqueredirect') return { ok: false, status: 302, ms: ms, error: 'CPQ redirected the request (session expired?). Log in to CPQ in this tab and retry.' };
       var text = await res.text();
       if (text.length > MAX_BYTES) text = text.slice(0, MAX_BYTES);
       var data = null;
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
-      var out = { ok: res.ok, status: res.status, ms: ms, data: data, text: data === null ? text.slice(0, 20000) : null, contentType: res.headers.get('content-type') };
-      if (!res.ok) out.error = (data && (data.title || data.detail || data['o:errorDetails'] && JSON.stringify(data['o:errorDetails']))) || ('HTTP ' + res.status);
-      if (res.status === 401 || res.status === 403) out.error = 'CPQ refused the call (' + res.status + '): your CPQ user may lack admin rights for this resource, or the session expired.';
-      if (res.status === 404) out.error = out.error || 'Not found on this site (older CPQ release or different variable name? Check config/cpq-endpoints.json).';
+      var out = { ok: res.ok, status: res.status, ms: ms, data: data, text: data === null ? text.slice(0, 20000) : null, contentType: res.headers.get('content-type'), auth: auth ? auth.split(' ')[0] : 'session', path: req.path };
+      if (!res.ok) {
+        out.cpqMessage = cpqMessage(data, text);
+        out.error = 'HTTP ' + res.status + (out.cpqMessage ? ': ' + out.cpqMessage : '');
+        if (res.status === 401) out.hint = auth ? 'CPQ rejected the sign-in set for this site. Check the user name and password (or token) on the Connection tab.'
+          : 'CPQ did not accept your browser session for REST. This is usual when CPQ is opened through single sign-on: set an integration user or token on the Connection tab.';
+        else if (res.status === 403) out.hint = 'Your CPQ user is signed in but lacks permission for this resource (admin or web-service rights).';
+        else if (res.status === 404) out.hint = 'Not found on this site: check the name, or the API version and commerce variable names on the Connection tab.';
+        else if (res.status >= 500) out.hint = 'CPQ could not process this request. For commerce calls this usually means the process or document variable name is wrong: set them on the Connection tab.';
+      }
       return out;
     } catch (e) {
       return { ok: false, status: 0, error: e.name === 'AbortError' ? 'CPQ did not answer in time' : 'Network error: ' + e.message };
     } finally { clearTimeout(timer); }
   }
 
-  root.CPQ360Fetch = { checkRequest: checkRequest, cpqFetch: cpqFetch };
+  /** CPQ error bodies: {title, detail, o:errorDetails:[{title, detail}]}, or an HTML/text page. */
+  function cpqMessage(data, text) {
+    if (data && typeof data === 'object') {
+      var parts = [];
+      if (data.title) parts.push(String(data.title));
+      if (data.detail && data.detail !== data.title) parts.push(String(data.detail));
+      (data['o:errorDetails'] || []).forEach(function (d) { var m = d && (d.detail || d.title); if (m && parts.indexOf(m) < 0) parts.push(String(m)); });
+      if (data.message && parts.indexOf(data.message) < 0) parts.push(String(data.message));
+      return parts.join(' · ').slice(0, 400);
+    }
+    var t = String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return t.slice(0, 200);
+  }
+
+  root.CPQ360Fetch = { checkRequest: checkRequest, cpqFetch: cpqFetch, cpqMessage: cpqMessage };
   if (typeof module === 'object' && module.exports) module.exports = root.CPQ360Fetch;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

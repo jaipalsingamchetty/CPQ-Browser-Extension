@@ -62,3 +62,8 @@ pre.json, .out pre { font: 12px/1.45 ui-monospace, Consolas, monospace; backgrou
 .snips .res pre { max-height: 160px; overflow: auto; }
 code { font-family: ui-monospace, Consolas, monospace; background: #f1f5f9; padding: 0 4px; border-radius: 4px; }
 :focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+
+.notice { margin: 8px 14px 0; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.notice.err { background: #fef2f2; border-color: #fca5a5; color: #7f1d1d; }
+.notice button { padding: 3px 8px; font-size: 12px; }
+.probe td:first-child { white-space: nowrap; }

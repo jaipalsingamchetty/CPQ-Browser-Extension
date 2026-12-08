@@ -25,7 +25,9 @@
     <button data-v="rest">REST explorer</button>
     <button data-v="snippets">Snippets</button>
     <button data-v="local">Local editor</button>
+    <button data-v="conn">Connection</button>
   </nav>
+  <div id="notice" class="notice" hidden></div>
 
   <!-- ===================================================== Editor -->
   <section id="v-editor" class="view">
@@ -158,6 +160,50 @@
       <label class="small"><input id="compAuto" type="checkbox" checked> Load saved changes automatically</label>
     </div>
     <div id="compOut" class="small"></div>
+  </section>
+
+  <!-- ===================================================== Connection -->
+  <section id="v-conn" class="view" hidden>
+    <h3>Site: <span id="connHost">–</span> <span id="connEnv" class="tag"></span></h3>
+    <div class="cols">
+      <div>
+        <h3>1 · Site type</h3>
+        <p class="muted small">Writing into the CPQ editor and running debug need the site registered as DEV, TEST or UAT. PROD stays read-only.</p>
+        <div class="bar">
+          <select id="siteType"><option value="DEV">DEV</option><option value="TEST">TEST</option><option value="UAT">UAT</option><option value="PROD">PROD</option></select>
+          <input id="siteLabel" type="text" class="small-in" placeholder="label (optional)">
+          <button id="btnRegister" class="primary">Save site type</button>
+        </div>
+        <h3>2 · How the workbench signs in to CPQ REST</h3>
+        <div class="bar small">
+          <label><input type="radio" name="auth" value="session" checked> My CPQ browser session</label>
+          <label><input type="radio" name="auth" value="basic"> CPQ user and password</label>
+          <label><input type="radio" name="auth" value="bearer"> Bearer token</label>
+        </div>
+        <div id="authBasic" class="bar" hidden>
+          <input id="authUser" type="text" class="small-in" placeholder="CPQ user name" autocomplete="off">
+          <input id="authPass" type="password" class="small-in" placeholder="password" autocomplete="off">
+        </div>
+        <div id="authBearer" class="bar" hidden>
+          <input id="authToken" type="password" class="wide" placeholder="OAuth bearer token" autocomplete="off">
+        </div>
+        <p class="muted small">If CPQ is opened through single sign-on, REST usually does not accept the browser session: use a CPQ user with web-service and admin rights (an integration user on DEV/TEST), or a token. Credentials stay in this browser session only and are cleared when the browser closes.</p>
+        <h3>3 · Commerce names for this site</h3>
+        <div class="params">
+          <label for="cApi">REST version</label><input id="cApi" type="text" placeholder="v19">
+          <label for="cProc">Process variable name</label><input id="cProc" type="text" placeholder="oraclecpqo">
+          <label for="cDoc">Main document variable name</label><input id="cDoc" type="text" placeholder="transaction">
+          <label for="cLine">Line document variable name</label><input id="cLine" type="text" placeholder="transactionLine">
+          <label for="cQuote">Quote number attribute</label><input id="cQuote" type="text" placeholder="transactionID_t">
+        </div>
+        <p class="muted small">Find them in CPQ Admin › Commerce and Documents › Process Definition (process variable name) › Documents (document variable names).</p>
+        <div class="bar"><button id="btnConnSave" class="primary">Save and test</button><button id="btnConnTest">Test only</button></div>
+      </div>
+      <div>
+        <h3>Connection test</h3>
+        <div id="connOut"></div>
+      </div>
+    </div>
   </section>
 
   <script src="../../vendor/codemirror/codemirror.js"></script>

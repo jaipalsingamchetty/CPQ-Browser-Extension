@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CPQ 360 Assist",
   "short_name": "CPQ 360",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "CPQ 360 guardrails, developer workbench (edit, global search, quote lookup, debug), findings and test evidence inside Oracle CPQ.",
   "minimum_chrome_version": "116",
   "icons": {

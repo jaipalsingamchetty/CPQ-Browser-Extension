@@ -125,3 +125,62 @@ test('diff marks changed lines', () => {
   assert.deepEqual(D.diffStats(d), { added: 2, removed: 1, changed: true });
   assert.equal(D.diffStats(D.diffLines('x', 'x')).changed, false);
 });
+
+// ---------------------------------------------------------------- v1.2.1: connection, auth, error text, folder fallback
+test('cpqMessage reads Oracle REST error bodies', () => {
+  assert.equal(F.cpqMessage({ title: 'An unknown error has occurred. Please contact system administrator.' }, ''), 'An unknown error has occurred. Please contact system administrator.');
+  assert.match(F.cpqMessage({ title: 'Bad', 'o:errorDetails': [{ detail: 'Field x is invalid' }] }, ''), /Bad.*Field x is invalid/);
+  assert.equal(F.cpqMessage(null, ''), '');
+});
+
+test('withSite applies per-site API version and commerce names without touching the base', () => {
+  const s = A.withSite(cfg, { apiVersion: '18', processVarName: 'acmeQuote', mainDocVarName: 'quote' });
+  assert.equal(s.apiVersion, 'v18');
+  assert.equal(A.path(s, 'transactions'), '/rest/v18/commerceDocumentsAcmeQuoteQuote');
+  assert.equal(A.path(s, 'commerceDocuments'), '/rest/v18/commerceProcesses/acmeQuote/documents');
+  assert.equal(cfg.commerce.processVarName, 'oraclecpqo');
+  assert.equal(A.path(A.withSite(cfg, {}), 'transactions'), '/rest/v19/commerceDocumentsOraclecpqoTransaction');
+});
+
+test('errOf joins the error and the hint', () => {
+  assert.equal(A.errOf({ status: 401, error: 'HTTP 401', hint: 'set a user' }), 'HTTP 401 — set a user');
+  assert.equal(A.errOf({ refused: true, error: 'no' }), 'Refused: no');
+  assert.equal(A.errOf(null), 'no response');
+});
+
+test('getLibraryFunction falls back to the function\'s own link when it lives in a folder', async () => {
+  const seen = [];
+  const call = async (req) => {
+    seen.push(req.path);
+    if (req.path.endsWith('/functions/getVolumePricing')) return { ok: false, status: 404 };
+    if (req.path.indexOf('/functions?') >= 0) return { ok: true, data: { items: [{ variableName: 'getVolumePricing', folderName: 'pricing', links: [{ rel: 'self', href: 'https://acme.bigmachines.com/rest/v19/bml/library/functions/pricing.getVolumePricing' }] }] } };
+    if (req.path === '/rest/v19/bml/library/functions/pricing.getVolumePricing') return { ok: true, data: { name: 'Get Volume Pricing' } };
+    return { ok: false, status: 500 };
+  };
+  const r = await A.getLibraryFunction(call, cfg, 'getVolumePricing');
+  assert.equal(r.ok, true);
+  assert.equal(r.data.name, 'Get Volume Pricing');
+  assert.match(r.note, /pricing \/ getVolumePricing/);
+  const r401 = await A.getLibraryFunction(async () => ({ ok: false, status: 401 }), cfg, 'x');
+  assert.equal(r401.status, 401);
+});
+
+test('cpqFetch adds only a well-formed Authorization header and explains failures', async () => {
+  const sent = [];
+  globalThis.fetch = async (url, opt) => {
+    sent.push(opt);
+    const status = opt.headers.Authorization ? 200 : 401;
+    return { ok: status === 200, status, type: 'basic', text: async () => status === 200 ? '{"items":[]}' : '{"title":"Authentication required"}', headers: { get: () => 'application/json' } };
+  };
+  const ok = await F.cpqFetch({ method: 'GET', path: '/rest/v19/datatables', headers: { Authorization: 'Basic ZGV2LmludDpwdzEyMw==' } }, 'DEV');
+  assert.equal(ok.ok, true); assert.equal(ok.auth, 'Basic');
+  assert.equal(sent[0].credentials, 'omit');
+  const bad = await F.cpqFetch({ method: 'GET', path: '/rest/v19/datatables', headers: { Authorization: 'Basic x\r\nCookie: a=b', 'X-Other': '1' } }, 'DEV');
+  assert.equal(bad.status, 401);
+  assert.equal(sent[1].headers.Authorization, undefined);
+  assert.equal(sent[1].headers['X-Other'], undefined);
+  assert.equal(sent[1].credentials, 'same-origin');
+  assert.match(bad.hint, /Connection tab/);
+  assert.match(bad.error, /Authentication required/);
+  delete globalThis.fetch;
+});

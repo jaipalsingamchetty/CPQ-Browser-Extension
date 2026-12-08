@@ -421,9 +421,58 @@ var handlers = {
   },
   'cpq:fetch': async function (m) {
     if (!m.tabId) throw apiError('no_tab', 'Pick an open Oracle CPQ tab to run this against.');
-    var r = await chrome.tabs.sendMessage(m.tabId, { type: 'cpq:fetch', req: m.req });
+    var tab = await chrome.tabs.get(m.tabId);
+    var host = '';
+    try { host = new URL(tab.url).hostname; } catch (e) { }
+    var req = Object.assign({}, m.req);
+    var cred = host ? (await chrome.storage.session.get('cpqCred:' + host))['cpqCred:' + host] : null;
+    if (cred && cred.mode === 'basic' && cred.user) req.headers = { Authorization: 'Basic ' + btoa(unescape(encodeURIComponent(cred.user + ':' + (cred.pass || '')))) };
+    else if (cred && cred.mode === 'bearer' && cred.token) req.headers = { Authorization: 'Bearer ' + cred.token.trim() };
+    else delete req.headers;
+    var r = await chrome.tabs.sendMessage(m.tabId, { type: 'cpq:fetch', req: req });
     if (!r) throw apiError('no_tab', 'The CPQ tab did not answer. Reload it and retry.');
     return r;
+  },
+  // Per-site workbench connection. Non-secret settings in local storage; credentials in session
+  // storage only (cleared when the browser closes, never written to disk by the extension).
+  'cpq:conn:get': async function (m) {
+    var k = 'cpqConn:' + m.host, c = 'cpqCred:' + m.host;
+    var conn = (await chrome.storage.local.get(k))[k] || {};
+    var cred = (await chrome.storage.session.get(c))[c] || null;
+    return { conn: conn, auth: cred ? { mode: cred.mode, user: cred.user || null, hasSecret: !!(cred.pass || cred.token) } : { mode: 'session' } };
+  },
+  'cpq:conn:set': async function (m) {
+    if (!m.host) throw apiError('invalid', 'No CPQ site selected.');
+    var o = {};
+    if (m.conn) {
+      var allowed = ['apiVersion', 'processVarName', 'mainDocVarName', 'lineDocVarName', 'quoteNumberField', 'stage'];
+      var clean = {};
+      allowed.forEach(function (f) { if (m.conn[f] !== undefined && m.conn[f] !== '') clean[f] = String(m.conn[f]).trim().replace(/[^A-Za-z0-9_]/g, ''); });
+      o['cpqConn:' + m.host] = clean;
+      await chrome.storage.local.set(o);
+    }
+    if (m.auth) {
+      var c = 'cpqCred:' + m.host;
+      if (m.auth.mode === 'session') await chrome.storage.session.remove(c);
+      else {
+        var prev = (await chrome.storage.session.get(c))[c] || {};
+        var next = { mode: m.auth.mode, user: m.auth.user || prev.user || '', pass: m.auth.pass || (m.auth.mode === prev.mode ? prev.pass : '') || '', token: m.auth.token || (m.auth.mode === prev.mode ? prev.token : '') || '' };
+        var oo = {}; oo[c] = next;
+        await chrome.storage.session.set(oo);
+      }
+    }
+    return { ok: true };
+  },
+  'site:register': async function (m) {
+    var type = String(m.siteType || '').toUpperCase();
+    if (['DEV', 'TEST', 'UAT', 'PROD'].indexOf(type) < 0) throw apiError('invalid', 'Type must be DEV, TEST, UAT or PROD.');
+    var s = await CPQ360Settings.load();
+    if (s.locked.indexOf('environments') >= 0) throw apiError('forbidden', 'Sites are managed by your organisation and cannot be changed here.');
+    var list = (s.environments || []).filter(function (e) { return e.host !== m.host; });
+    list.push({ host: m.host, label: m.label || (type + ' ' + m.host.split('.')[0]), type: type });
+    await CPQ360Settings.save({ environments: list });
+    broadcastTabs({ type: 'configChanged' });
+    return { ok: true };
   },
   'editor:get': async function (m) { return chrome.tabs.sendMessage(m.tabId, { type: 'editor:get' }); },
   'editor:set': async function (m) { return chrome.tabs.sendMessage(m.tabId, { type: 'editor:set', text: m.text }); }

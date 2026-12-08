@@ -8,6 +8,9 @@
 (function (root) {
   'use strict';
 
+  /** CPQ error text plus the proxy's hint on what to change. */
+  function errOf(r) { return r ? (r.refused ? 'Refused: ' : '') + (r.error || ('HTTP ' + r.status)) + (r.hint ? ' — ' + r.hint : '') : 'no response'; }
+
   function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
   /** path(cfg, key, vars) -> '/rest/v19/...' with {v}, {Stage}, {Process}, {MainDoc}, {lineDoc}, {Table}, {table}, {name}, {id}, {processSetup}. */
@@ -84,7 +87,7 @@
       items = (res.items || []).filter(function (f) { return String(f.scriptText || '').toLowerCase().indexOf(term.toLowerCase()) >= 0 || contains([f.name, f.variableName], term); })
         .map(function (f) { return { scriptText: f.scriptText, path: 'Util Library : ' + (f.folderName || 'util') + ' : ' + (f.name || f.variableName), variableName: f.variableName, folderName: f.folderName }; });
     }
-    if (!res.ok) return { type: 'bml', ok: false, error: res.error, results: [] };
+    if (!res.ok) return { type: 'bml', ok: false, error: errOf(res), results: [] };
     return {
       type: 'bml', ok: true, via: via, truncated: !!res.truncated,
       results: items.map(function (it) {
@@ -99,7 +102,7 @@
   async function searchDataTables(call, cfg, term, opts) {
     opts = opts || {};
     var res = await collect(call, path(cfg, 'dataTables'), {}, cfg);
-    if (!res.ok) return { type: 'datatable', ok: false, error: res.error, results: [] };
+    if (!res.ok) return { type: 'datatable', ok: false, error: errOf(res), results: [] };
     var tables = res.items;
     var results = tables.filter(function (t) { return contains([t.name, t.description, t.folder && t.folder.name], term); })
       .map(function (t) { return { type: 'datatable', title: t.name, table: t.name, detail: (t.folder && t.folder.name ? t.folder.name + ' · ' : '') + (t.hasUndeployedChanges ? 'undeployed changes' : 'deployed ' + (t.deployedDate || '')), matchOn: 'table name' }; });
@@ -125,7 +128,7 @@
 
   async function searchTableRows(call, cfg, table, term) {
     var res = await collect(call, path(cfg, 'dataTableRows', { table: table }), {}, cfg);
-    if (!res.ok) return { ok: false, error: res.error, rows: [] };
+    if (!res.ok) return { ok: false, error: errOf(res), rows: [] };
     var rows = res.items.filter(function (r) { return contains(stripLinks(r), term); });
     return { ok: true, rows: rows.map(stripLinks), total: res.items.length, truncated: res.truncated };
   }
@@ -138,7 +141,7 @@
 
   async function searchList(call, cfg, key, type, term, label) {
     var res = await collect(call, path(cfg, key), {}, cfg);
-    if (!res.ok) return { type: type, ok: false, error: res.error, results: [] };
+    if (!res.ok) return { type: type, ok: false, error: errOf(res), results: [] };
     return {
       type: type, ok: true,
       results: res.items.filter(function (x) { return contains(stripLinks(x), term); }).map(function (x) {
@@ -181,7 +184,7 @@
     var q = {}; q[field] = term;
     var res = await call({ method: 'GET', path: path(cfg, 'transactions') + qs({ q: q, limit: 20 }) });
     tried.push(field);
-    if (!res.ok) return { ok: false, error: res.error, tried: tried };
+    if (!res.ok) return { ok: false, error: errOf(res), tried: tried };
     var items = (res.data && res.data.items) || [];
     if (!items.length) return { ok: true, matches: [], tried: tried };
     return { ok: true, matches: items.map(function (t) { return hit(cfg, t, term); }), tried: tried };
@@ -194,12 +197,36 @@
 
   async function transactionLines(call, cfg, id) {
     var res = await collect(call, path(cfg, 'transactionLines', { id: id }), {}, cfg);
-    return res.ok ? { ok: true, lines: res.items.map(stripLinks) } : { ok: false, error: res.error, lines: [] };
+    return res.ok ? { ok: true, lines: res.items.map(stripLinks) } : { ok: false, error: errOf(res), lines: [] };
   }
 
   // ---------------------------------------------------------------- library function + debug
+  /** Get a Util Library function; if the name is not found directly (functions in folders or
+   *  namespaces), look it up in the list and follow its own self link. */
   async function getLibraryFunction(call, cfg, name) {
-    return call({ method: 'GET', path: path(cfg, 'libraryFunction', { name: name }) });
+    var r = await call({ method: 'GET', path: path(cfg, 'libraryFunction', { name: name }) });
+    if (r.ok || (r.status !== 404 && r.status !== 400)) return r;
+    var short = String(name).split('.').pop();
+    var list = await call({ method: 'GET', path: path(cfg, 'libraryFunctions') + qs({ q: { variableName: short }, limit: 20 }) });
+    var items = list.ok && list.data && list.data.items || [];
+    var hit = items.find(function (f) { return f.variableName === short; }) || items[0];
+    var self = hit && (hit.links || []).find(function (l) { return l.rel === 'self'; });
+    if (!self) return r;
+    var href = String(self.href);
+    try { href = new URL(href, 'https://x').pathname; } catch (e) { }
+    var r2 = await call({ method: 'GET', path: href });
+    if (r2.ok) r2.note = 'Found as ' + (hit.folderName ? hit.folderName + ' / ' : '') + hit.variableName;
+    return r2.ok ? r2 : r;
+  }
+
+  /** Endpoint config with one site's overrides (API version, commerce names). */
+  function withSite(base, site) {
+    var c = JSON.parse(JSON.stringify(base));
+    site = site || {};
+    if (site.apiVersion) c.apiVersion = /^v\d+$/.test(site.apiVersion) ? site.apiVersion : 'v' + String(site.apiVersion).replace(/\D/g, '');
+    ['processVarName', 'mainDocVarName', 'lineDocVarName', 'quoteNumberField', 'stage'].forEach(function (k) { if (site[k]) c.commerce[k] = site[k]; });
+    if (site.processVarName) c.commerce.processSetupVarName = site.processVarName;
+    return c;
   }
 
   /** Body for POST .../functions/actions/debug (per the Oracle REST guide sample). */
@@ -218,7 +245,7 @@
     searchBml: searchBml, searchDataTables: searchDataTables, searchTableRows: searchTableRows,
     searchIntegrations: searchIntegrations, searchDocuments: searchDocuments,
     findTransaction: findTransaction, transactionLines: transactionLines,
-    getLibraryFunction: getLibraryFunction, debugBody: debugBody
+    getLibraryFunction: getLibraryFunction, debugBody: debugBody, errOf: errOf, withSite: withSite
   };
   if (typeof module === 'object' && module.exports) module.exports = root.CPQ360Api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
